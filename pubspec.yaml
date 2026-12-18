@@ -1,7 +1,7 @@
 name: filament
 description: Polski monitor wydruków A1 mini z AMS Lite
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: ">=3.10.0 <4.0.0"
 dependencies:
@@ -18,6 +18,9 @@ dependencies:
   path_provider_android: 2.2.22
   path: ^1.9.1
   sqlite3: ^2.9.4
+  crypto: ^3.0.8
+  ffi: ^2.2.0
+  win32: ^6.4.0
   sqlite3_flutter_libs: 0.5.41
   drift: 2.30.0
   intl: ^0.20.2
@@ -29,6 +32,9 @@ flutter:
   uses-material-design: true
   assets:
     - fonts/LICENSE.txt
+    - assets/bambu.json
+    - assets/BambuStudio-LICENSE.txt
+    - assets/catalog-source.txt
   fonts:
     - family: Open Sans
       fonts:

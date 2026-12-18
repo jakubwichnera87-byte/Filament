@@ -1,0 +1,5 @@
+Bambu Lab • Bambu Studio
+https://github.com/bambulab/BambuStudio/blob/e80c5de18619d4a242c687fe2684c53fe4501ed9/resources/profiles/BBL/filament/filaments_color_codes.json
+GNU AGPL v3 • assets/BambuStudio-LICENSE.txt
+
+Filament 1.1.0 • Zestawienie danych wszystkich 342 wariantów. Wybrano kod koloru, identyfikator filamentu, serię, angielską nazwę koloru i próbki RGBA. Skrypt przekształcenia znajduje się w tool/catalog.dart.

@@ -26,6 +26,8 @@ void main() {
     const Size(1280, 860),
   ]) {
     testWidgets('Panel i nawigacja ${size.width}', (tester) async {
+      // Cached Futures cannot be shared across the tests' fake clocks.
+      rootBundle.evict('assets/bambu.json');
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -44,7 +46,8 @@ void main() {
       expect(find.text('62%'), findsOneWidget);
       expect(find.text('Zmiany kolorów'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      if (Platform.environment.containsKey('CAPTURE')) {
+      Future<void> capture(String name) async {
+        if (!Platform.environment.containsKey('CAPTURE')) return;
         await tester.runAsync(() async {
           final image =
               await (boundary.currentContext!.findRenderObject()
@@ -52,11 +55,13 @@ void main() {
                   .toImage(pixelRatio: 1.5);
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
           await File(
-            'build/panel-${size.width.toInt()}.png',
+            'build/$name-${size.width.toInt()}.png',
           ).writeAsBytes(bytes!.buffer.asUint8List());
           image.dispose();
         });
       }
+
+      await capture('panel');
       final more = find.text('Pokaż wszystkie zmiany');
       await tester.ensureVisible(more);
       await tester.pumpAndSettle();
@@ -69,6 +74,20 @@ void main() {
         await tester.tap(find.byIcon(icons[i]).last);
         await tester.pumpAndSettle();
         expect(find.text(menu[i]), findsWidgets);
+        if (menu[i] == 'Magazyn') {
+          expect(find.text('Dodaj szpulę'), findsOneWidget);
+          await capture('stock');
+          for (final entry in {
+            'Katalog': 'catalog',
+            'Suszenie': 'drying',
+            'Zakupy': 'shopping',
+          }.entries) {
+            await tester.tap(find.text(entry.key).first);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            await capture(entry.value);
+          }
+        }
         expect(tester.takeException(), isNull);
       }
       await tester.tap(find.text('Zakończ demo').last);

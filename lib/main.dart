@@ -1,5 +1,12 @@
 import 'dart:math' as math;
+import 'dart:isolate';
+import 'backup_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'inventory.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +17,9 @@ import 'gcode.dart';
 
 part 'dashboard.dart';
 part 'history.dart';
+part 'stock_page.dart';
+part 'stock_forms.dart';
+part 'import_page.dart';
 
 const bg = Color(0xff0c1012),
     surface = Color(0xff151b1e),
@@ -391,6 +401,20 @@ class _AccessState extends State<Access> {
                   padding: 24,
                 ),
                 Center(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const Scaffold(
+                          body: StockPage(demo: false, standalone: true),
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    label: const Text('Otwórz magazyn bez logowania'),
+                  ),
+                ),
+                Center(
                   child: Text(
                     'Niezależna aplikacja do podglądu wydruków.\nHasło nie jest zapisywane.',
                     textAlign: TextAlign.center,
@@ -406,10 +430,18 @@ class _AccessState extends State<Access> {
   }
 }
 
-const menu = ['Pulpit', 'AMS Lite', 'Historia', 'Statystyki', 'Ustawienia'];
+const menu = [
+  'Pulpit',
+  'AMS Lite',
+  'Magazyn',
+  'Historia',
+  'Statystyki',
+  'Ustawienia',
+];
 const icons = [
   Icons.dashboard_outlined,
   Icons.album_outlined,
+  Icons.inventory_2_outlined,
   Icons.history,
   Icons.bar_chart_rounded,
   Icons.settings_outlined,
@@ -432,89 +464,96 @@ class _HomeState extends State<Home> {
     final col = width >= 1150;
     final current = switch (index) {
       1 => AmsPanel(m, details: true),
-      2 => History(m),
-      3 => Statistics(m),
-      4 => Settings(m),
+      3 => History(m),
+      4 => Statistics(m),
+      5 => Settings(m),
       _ => Dashboard(m, columns: col, openAms: () => setState(() => index = 1)),
     };
     void go(int i) => setState(() => index = i);
-    final content = SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1290),
-          child: ListView(
-            key: PageStorageKey(index),
-            padding: EdgeInsets.fromLTRB(
-              wide ? 32 : 16,
-              wide ? 32 : 18,
-              wide ? 32 : 16,
-              30,
-            ),
-            children: [
-              if (!wide) ...[
-                Row(
+    final content = index == 2
+        ? StockPage(demo: m.demo)
+        : SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1290),
+                child: ListView(
+                  key: PageStorageKey(index),
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 32 : 16,
+                    wide ? 32 : 18,
+                    wide ? 32 : 16,
+                    30,
+                  ),
                   children: [
-                    const Brand(),
-                    const Spacer(),
-                    if (m.demo)
-                      TextButton(
-                        onPressed: m.logout,
-                        child: const Text('Zakończ demo'),
+                    if (!wide) ...[
+                      Row(
+                        children: [
+                          const Brand(),
+                          const Spacer(),
+                          if (m.demo)
+                            TextButton(
+                              onPressed: m.logout,
+                              child: const Text('Zakończ demo'),
+                            ),
+                        ],
                       ),
+                      gap(20),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: stack([
+                            txt(
+                              menu[index],
+                              wide ? 30 : 26,
+                              ink,
+                              FontWeight.w700,
+                            ),
+                            dim(m.selected!.name),
+                          ], distance: 3),
+                        ),
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: badge(
+                              m.demo
+                                  ? 'Demo'
+                                  : m.fresh
+                                  ? 'Na żywo'
+                                  : m.online
+                                  ? 'Brak nowych danych'
+                                  : 'Offline',
+                              m.fresh ? lime : amber,
+                            ),
+                          ),
+                        ),
+                        if (index != 5 && !m.demo)
+                          IconButton(
+                            tooltip: 'Odśwież',
+                            onPressed: m.syncing
+                                ? null
+                                : () {
+                                    if (!m.fresh) m.reconnect();
+                                    m.sync();
+                                  },
+                            icon: const Icon(Icons.refresh_rounded, size: 21),
+                          ),
+                      ],
+                    ),
+                    if (m.warning.isNotEmpty) notice(m.warning),
+                    if (!m.fresh && !m.demo && index == 0)
+                      notice(
+                        m.online
+                            ? 'Czekam na raport drukarki. Dane mogą być nieaktualne.'
+                            : m.connection,
+                      ),
+                    gap(22),
+                    current,
                   ],
                 ),
-                gap(20),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: stack([
-                      txt(menu[index], wide ? 30 : 26, ink, FontWeight.w700),
-                      dim(m.selected!.name),
-                    ], distance: 3),
-                  ),
-                  Flexible(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: badge(
-                        m.demo
-                            ? 'Demo'
-                            : m.fresh
-                            ? 'Na żywo'
-                            : m.online
-                            ? 'Brak nowych danych'
-                            : 'Offline',
-                        m.fresh ? lime : amber,
-                      ),
-                    ),
-                  ),
-                  if (index != 4 && !m.demo)
-                    IconButton(
-                      tooltip: 'Odśwież',
-                      onPressed: m.syncing
-                          ? null
-                          : () {
-                              if (!m.fresh) m.reconnect();
-                              m.sync();
-                            },
-                      icon: const Icon(Icons.refresh_rounded, size: 21),
-                    ),
-                ],
               ),
-              if (m.warning.isNotEmpty) notice(m.warning),
-              if (!m.fresh && !m.demo && index == 0)
-                notice(
-                  m.online
-                      ? 'Czekam na raport drukarki. Dane mogą być nieaktualne.'
-                      : m.connection,
-                ),
-              gap(22),
-              current,
-            ],
-          ),
-        ),
-      ),
-    );
+            ),
+          );
     return Scaffold(
       body: Row(
         children: [
@@ -524,36 +563,47 @@ class _HomeState extends State<Home> {
               color: surface,
               padding: const EdgeInsets.fromLTRB(15, 35, 15, 22),
               child: SafeArea(
-                child: Column(
-                  children: [
-                    const Brand(),
-                    gap(46),
-                    for (int i = 0; i < menu.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 7),
-                        child: ListTile(
-                          selected: i == index,
-                          selectedTileColor: lime.withValues(alpha: .10),
-                          selectedColor: lime,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          leading: Icon(icons[i], size: 21),
-                          title: Text(menu[i]),
-                          onTap: () => go(i),
+                child: LayoutBuilder(
+                  builder: (_, bounds) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: bounds.maxHeight),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          children: [
+                            const Brand(),
+                            gap(34),
+                            for (int i = 0; i < menu.length; i++)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 7),
+                                child: ListTile(
+                                  selected: i == index,
+                                  selectedTileColor: lime.withValues(
+                                    alpha: .10,
+                                  ),
+                                  selectedColor: lime,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                  leading: Icon(icons[i], size: 21),
+                                  title: Text(menu[i]),
+                                  onTap: () => go(i),
+                                ),
+                              ),
+                            const Spacer(),
+                            if (m.demo)
+                              TextButton.icon(
+                                onPressed: m.logout,
+                                icon: const Icon(Icons.exit_to_app),
+                                label: const Text('Zakończ demo'),
+                              ),
+                            const Divider(),
+                            gap(10),
+                            dim('Filament  •  1.1'),
+                          ],
                         ),
                       ),
-                    const Spacer(),
-                    if (m.demo)
-                      TextButton.icon(
-                        onPressed: m.logout,
-                        icon: const Icon(Icons.exit_to_app),
-                        label: const Text('Zakończ demo'),
-                      ),
-                    const Divider(),
-                    gap(10),
-                    dim('Filament  •  1.0'),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -568,7 +618,7 @@ class _HomeState extends State<Home> {
               onDestinationSelected: go,
               backgroundColor: surface,
               indicatorColor: lime.withValues(alpha: .16),
-              labelBehavior: width < 385
+              labelBehavior: width < 570
                   ? NavigationDestinationLabelBehavior.onlyShowSelected
                   : NavigationDestinationLabelBehavior.alwaysShow,
               destinations: [
@@ -594,6 +644,10 @@ class Settings extends StatelessWidget {
         txt(m.demo ? 'Tryb demonstracyjny' : m.cloud.email, 16),
         dim(m.selected!.model),
         if (!m.demo)
+          dim(
+            'Magazyn jest wspólny dla kont na tym urządzeniu i pozostanie po wylogowaniu.',
+          ),
+        if (!m.demo)
           OutlinedButton.icon(
             onPressed: () async {
               await m.unselect();
@@ -606,7 +660,7 @@ class Settings extends StatelessWidget {
           onPressed: m.logout,
           icon: const Icon(Icons.logout),
           label: Text(
-            m.demo ? 'Zakończ demo' : 'Wyloguj się i usuń lokalną historię',
+            m.demo ? 'Zakończ demo' : 'Wyloguj i usuń historię wydruków',
           ),
         ),
       ]),
@@ -628,7 +682,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.0  •  Tylko podgląd\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament 1.1  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),
