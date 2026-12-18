@@ -6,6 +6,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
@@ -15,6 +16,21 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "filament/backup")
             .setMethodCallHandler { call, result ->
                 when {
+                    call.method == "scan" && pending == null -> {
+                        pending = result
+                        try {
+                            IntentIntegrator(this)
+                                .setRequestCode(8214)
+                                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                                .setOrientationLocked(false)
+                                .setBeepEnabled(false)
+                                .setPrompt("Zeskanuj kod z aplikacji Filament na Windows")
+                                .initiateScan()
+                        } catch (_: Exception) {
+                            pending = null
+                            result.error("camera", null, null)
+                        }
+                    }
                     call.method != "pick" -> result.notImplemented()
                     pending != null -> result.error("busy", null, null)
                     else -> {
@@ -34,6 +50,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 8214) {
+            val result = pending
+            pending = null
+            result?.success(if (resultCode == Activity.RESULT_OK) data?.getStringExtra("SCAN_RESULT") else null)
+            return
+        }
         if (requestCode != 8213) {
             super.onActivityResult(requestCode, resultCode, data)
             return

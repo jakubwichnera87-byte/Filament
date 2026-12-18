@@ -1,5 +1,11 @@
 import 'dart:math' as math;
 import 'dart:isolate';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:qr/qr.dart';
+import 'lan.dart';
 import 'backup_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +26,8 @@ part 'history.dart';
 part 'stock_page.dart';
 part 'stock_forms.dart';
 part 'import_page.dart';
+part 'link_page.dart';
+part 'usage_page.dart';
 
 const bg = Color(0xff0c1012),
     surface = Color(0xff151b1e),
@@ -182,6 +190,19 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final m = ref.watch(monitorProvider);
+    final inventory = ref.watch(inventoryProvider(m.demo)).asData?.value;
+    if (inventory != null) {
+      if (!m.demo) {
+        ref.watch(linkProvider(inventory).select((c) => c.preview != null));
+      }
+      ref.watch(stockEvents(inventory));
+      if (m.stock != inventory) {
+        m.stock = inventory;
+        Future.microtask(m.account);
+      }
+    } else {
+      m.stock = null;
+    }
     if (m.initializing) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -598,7 +619,7 @@ class _HomeState extends State<Home> {
                               ),
                             const Divider(),
                             gap(10),
-                            dim('Filament  •  1.1'),
+                            dim('Filament  •  1.2'),
                           ],
                         ),
                       ),
@@ -682,7 +703,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.1  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament 1.2  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),

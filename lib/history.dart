@@ -5,6 +5,7 @@ class History extends StatelessWidget {
   const History(this.m, {super.key});
   @override
   Widget build(BuildContext context) => stack([
+    if (m.stock != null) usageButton(context, m.stock!),
     if (m.syncing) const LinearProgressIndicator(),
     if (m.syncError.isNotEmpty) notice(m.syncError),
     if (m.history.isEmpty)

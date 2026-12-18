@@ -70,10 +70,29 @@ void main() {
       expect(find.text('Kolejność filamentów'), findsOneWidget);
       await tester.tapAt(const Offset(20, 25));
       await tester.pumpAndSettle();
+      final forecast = find.text('Zapas na wydruk');
+      await tester.ensureVisible(forecast);
+      await tester.pumpAndSettle();
+      expect(find.text('Brakuje 25 g'), findsNWidgets(2));
+      await capture('forecast');
       for (int i = 1; i < menu.length; i++) {
         await tester.tap(find.byIcon(icons[i]).last);
         await tester.pumpAndSettle();
         expect(find.text(menu[i]), findsWidgets);
+        if (menu[i] == 'AMS Lite') {
+          final entry = find.text('Przypisania szpul');
+          await tester.ensureVisible(entry);
+          await tester.pumpAndSettle();
+          await capture('slots');
+          final spool = find.text('#6  Bambu Green');
+          await tester.ensureVisible(spool);
+          await tester.pumpAndSettle();
+          await tester.tap(spool);
+          await tester.pumpAndSettle();
+          expect(find.text('Szpula • A1'), findsOneWidget);
+          await tester.tapAt(const Offset(10, 10));
+          await tester.pumpAndSettle();
+        }
         if (menu[i] == 'Magazyn') {
           expect(find.text('Dodaj szpulę'), findsOneWidget);
           await capture('stock');

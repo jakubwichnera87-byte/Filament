@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import 'gcode.dart';
+import 'model.dart';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'package:sqlite3/sqlite3.dart';
 
 part 'spoolpilot.dart';
+part 'consumption.dart';
+part 'merge.dart';
 
 num cleanGrams(num n) {
   final rounded = (n * 1000).round();
@@ -108,9 +114,10 @@ class Spool {
   final num grams;
   final int? source;
   final bool archived;
-  final String code, location;
+  final String code, location, uid;
   Spool._(Row row)
     : id = row['id'],
+      uid = row['uid'],
       code = row['code'],
       source = row['source'],
       archived = row['archived'] == 1,
@@ -155,6 +162,12 @@ class Balance {
 
 class Inventory {
   final Database _db;
+  final updates = StreamController<int>.broadcast();
+  int revision = 0;
+  late Map<String, Spool> byUid;
+  late Map<String, Json> bindings, bills, tags;
+  late Map<String, Json> watching;
+
   final Map<String, Variant> catalog;
   late Map<int, Spool> spools, archived, allSpools;
   late Set<int> importedOrders, importedDryings;
@@ -206,11 +219,13 @@ class Inventory {
         COMMIT;
       ''');
     }
+    _upgrade();
     _readImports();
     _read();
   }
 
   void _readImports() {
+    catalog.removeWhere((k, v) => v.imported);
     for (final r in _db.select('SELECT * FROM extra')) {
       catalog[r['code']] = Variant(r['code'], '', r['series'], r['name'], [
         r['color'] as String,
@@ -226,13 +241,21 @@ class Inventory {
     };
   }
 
-  void close() => _db.dispose();
+  void close() {
+    updates.close();
+    _db.dispose();
+  }
 
   void _read() {
     allSpools = {
       for (final r in _db.select('SELECT * FROM spool ORDER BY id DESC'))
         r['id']: Spool._(r),
     };
+    byUid = {for (final s in allSpools.values) s.uid: s};
+    bindings = _records('binding');
+    tags = _records('tag');
+    bills = _records('bill');
+    watching = _records('observed');
     spools = {
       for (final s in allSpools.values)
         if (!s.archived) s.id: s,
@@ -264,17 +287,26 @@ class Inventory {
     };
   }
 
-  void _change(void Function() operation, {bool imported = false}) {
+  void _change(
+    void Function() operation, {
+    bool imported = false,
+    bool replica = false,
+  }) {
+    final before = snapshot();
     _db.execute('BEGIN IMMEDIATE');
     try {
       operation();
+      _ensureIds();
       // Once replenished, a completed suggestion must not return on its own.
-      _db.execute('''
+      if (!replica) {
+        _db.execute('''
         UPDATE product SET automatic=0 WHERE automatic=1 AND NOT EXISTS (
           SELECT 1 FROM spool WHERE spool.code=product.code AND archived=0
           GROUP BY spool.code HAVING SUM(grams) <= product.minimum
         )
       ''');
+      }
+      _journal(before);
       _db.execute('COMMIT');
     } catch (_) {
       _db.execute('ROLLBACK');
@@ -282,6 +314,7 @@ class Inventory {
     }
     if (imported) _readImports();
     _read();
+    updates.add(++revision);
   }
 
   void _product(String code, int pack) {
@@ -325,6 +358,13 @@ class Inventory {
   });
 
   void removeSpool(int id) => _change(() {
+    final s = allSpools[id];
+    for (final e in bindings.entries) {
+      if (e.value['uid'] == s?.uid) _put('binding', e.key, null);
+    }
+    for (final e in tags.entries) {
+      if (e.value['uid'] == s?.uid) _put('tag', e.key, null);
+    }
     _db.execute('DELETE FROM spool WHERE id=?', [id]);
   });
 

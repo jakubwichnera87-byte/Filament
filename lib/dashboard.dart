@@ -13,7 +13,16 @@ class Dashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = m.live;
-    final main = stack([JobPanel(m), TimelinePanel(m)]);
+    final main = stack([
+      JobPanel(m),
+      TimelinePanel(m),
+      if (m.accountingWarning.isNotEmpty) notice(m.accountingWarning),
+      if (m.stock != null) ...[
+        if (m.stock!.bills.values.any((b) => b['status'] == 'pending'))
+          usageButton(context, m.stock!),
+        if (m.live.printing) ForecastPanel(m),
+      ],
+    ]);
     final side = stack([
       AmsPanel(m, onTap: openAms),
       panel(
@@ -331,20 +340,13 @@ class AmsPanel extends StatelessWidget {
         ),
         if (details) ...[
           const Divider(),
-          for (final s in p.slots)
-            Row(
-              children: [
-                spool(s, 38),
-                gap(12),
-                Expanded(
-                  child: stack([
-                    txt('${label(s.index)}   ${s.material}'),
-                    dim(s.color.isEmpty ? 'Brak danych' : '#${s.color}'),
-                  ], distance: 2),
-                ),
-                txt(s.remain == null ? '—' : '${s.remain}%'),
-              ],
-            ),
+          if (m.stock != null) ...[
+            heading('Przypisania szpul'),
+            dim('Dotknij pozycji, aby połączyć ją ze szpulą z magazynu.'),
+            for (final s in [...p.slots, p.external]) _SlotAssignment(m, s),
+            usageButton(context, m.stock!),
+          ] else
+            dim('Otwieram magazyn…'),
           dim(
             'Pozostała ilość filamentu jest widoczna tylko wtedy, gdy podaje ją drukarka.',
           ),

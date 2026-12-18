@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'model.dart';
+import 'package:xml/xml.dart';
 
 class Segment {
   final int tool, layer;
@@ -20,12 +21,20 @@ class ColorTimeline {
   final bool timed;
   final int layers;
   final int? reportedChanges;
-  ColorTimeline(this.parts, this.timed, this.layers, [this.reportedChanges]);
+  final Map<int, double> weights;
+  ColorTimeline(
+    this.parts,
+    this.timed,
+    this.layers, [
+    this.reportedChanges,
+    this.weights = const {},
+  ]);
   String save() => jsonEncode({
     'parts': parts,
     'timed': timed,
     'layers': layers,
     'changes': reportedChanges,
+    'weights': {for (final e in weights.entries) '${e.key}': e.value},
   });
   factory ColorTimeline.read(String s) {
     final j = obj(jsonDecode(s));
@@ -34,6 +43,10 @@ class ColorTimeline {
       j['timed'],
       j['layers'],
       j['changes'],
+      {
+        for (final e in obj(j['weights']).entries)
+          int.parse(e.key): (e.value as num).toDouble(),
+      },
     );
   }
   double position(PrinterState p) => timed && p.percent != null
@@ -98,7 +111,16 @@ class GCodeAnalyzer {
     r'^;\s*filament_colou?r\s*=\s*(.+)',
     caseSensitive: false,
   );
-  static Future<ColorTimeline> parse(Stream<String> lines) async {
+  static final _grams = RegExp(
+    r'^;\s*(?:total filament weight|filament used)\s*\[g\]\s*[:=]\s*(.+)',
+    caseSensitive: false,
+  );
+  static Future<ColorTimeline> parse(
+    Stream<String> lines, {
+    Map<int, double>? plateGrams,
+  }) async {
+    List<double>? grams;
+    bool inconsistent = false;
     final changes = <(int, int, int)>[];
     final anchors = <(int, double)>[(0, 0)];
     final colors = <int, String>{};
@@ -117,6 +139,17 @@ class GCodeAnalyzer {
       line++;
       final s = raw.trimLeft();
       if (s.startsWith(';')) {
+        final weight = _grams.firstMatch(s);
+        if (weight != null) {
+          final next = weight[1]!
+              .split(RegExp('[,;]'))
+              .map((v) => double.tryParse(v.trim()) ?? double.nan)
+              .toList();
+          if (grams != null && grams.join(',') != next.join(',')) {
+            inconsistent = true;
+          }
+          grams = next;
+        }
         final l = _layer.firstMatch(s);
         if (l != null) {
           layer = max(1, int.parse(l[1]!));
@@ -192,12 +225,88 @@ class GCodeAnalyzer {
           : (l - 1 + step / counts[l]!) / total;
       parts.add(Segment(tool, l, i == 0 ? 0 : offset, colors[tool] ?? ''));
     }
-    return ColorTimeline(parts, timed, total, reported);
+    // Bambu Studio writes a compact list ordered by filament ID. Some
+    // other slicers instead include zero placeholders for unused tools.
+    final used = parts.map((p) => p.tool).toSet().toList()..sort();
+    final weights = <int, double>{};
+    if (grams != null && grams.every((v) => v.isFinite && v >= 0)) {
+      if (grams.length == used.length) {
+        for (var i = 0; i < used.length; i++) {
+          weights[used[i]] = grams[i];
+        }
+      } else if (used.last < grams.length &&
+          grams.asMap().entries.every(
+            (e) => e.value == 0 || used.contains(e.key),
+          )) {
+        for (final t in used) {
+          weights[t] = grams[t];
+        }
+      }
+    }
+    if (plateGrams != null) {
+      if (weights.entries.any(
+        (e) => ((plateGrams[e.key] ?? -1) - e.value).abs() > .1,
+      )) {
+        inconsistent = true;
+      }
+      weights
+        ..clear()
+        ..addAll(plateGrams);
+    }
+    if (inconsistent ||
+        weights.length != used.length ||
+        used.any((t) => (weights[t] ?? 0) <= 0)) {
+      weights.clear();
+    }
+    return ColorTimeline(parts, timed, total, reported, weights);
+  }
+
+  static Map<int, double>? _metadata(Archive archive, int index) {
+    final item = archive.files
+        .where((e) => e.name.toLowerCase() == 'metadata/slice_info.config')
+        .singleOrNull;
+    if (item == null ||
+        !item.isFile ||
+        item.isSymbolicLink ||
+        item.size > 2 * 1024 * 1024) {
+      return null;
+    }
+    try {
+      final raw = utf8.decode(item.content);
+      if (raw.contains('<!DOCTYPE')) return {};
+      final doc = XmlDocument.parse(raw);
+      final plate = doc
+          .findAllElements('plate')
+          .where(
+            (p) => p
+                .findElements('metadata')
+                .any(
+                  (m) =>
+                      m.getAttribute('key') == 'index' &&
+                      m.getAttribute('value') == '$index',
+                ),
+          )
+          .singleOrNull;
+      if (plate == null) return {};
+      final result = <int, double>{};
+      for (final f in plate.findElements('filament')) {
+        final t = int.parse(f.getAttribute('id')!) - 1;
+        final grams = double.parse(f.getAttribute('used_g')!);
+        if (!grams.isFinite || grams < 0 || t < 0 || result.containsKey(t)) {
+          return {};
+        }
+        if (grams > 0) result[t] = grams;
+      }
+      return result.isEmpty ? null : result;
+    } catch (_) {
+      return {};
+    }
   }
 
   static Future<ColorTimeline> file(String path, int? plate) async {
     File source = File(path);
     File? unpacked;
+    Map<int, double>? plateGrams;
     try {
       final magic = await source.openRead(0, 2).first;
       if (magic.length < 2) throw const FormatException('Pusty plik');
@@ -227,6 +336,10 @@ class GCodeAnalyzer {
               !entry.isFile) {
             throw const FormatException('Nieprawidłowa płyta');
           }
+          final index = int.parse(
+            RegExp(r'_(\d+)\.').firstMatch(entry.name)![1]!,
+          );
+          plateGrams = _metadata(archive, index);
           source = unpacked = File('$path.plate');
           final out = _LimitedOutput(source.path);
           try {
@@ -246,6 +359,7 @@ class GCodeAnalyzer {
             .openRead()
             .transform(const Utf8Decoder(allowMalformed: true))
             .transform(const LineSplitter()),
+        plateGrams: plateGrams,
       );
     } finally {
       if (unpacked != null && unpacked.existsSync()) unpacked.deleteSync();

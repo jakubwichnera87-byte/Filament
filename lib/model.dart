@@ -47,7 +47,14 @@ class Slot {
   final int index;
   final String color, material;
   final int? remain;
-  const Slot(this.index, [this.color = '', this.material = '', this.remain]);
+  final String tag;
+  const Slot(
+    this.index, [
+    this.color = '',
+    this.material = '',
+    this.remain,
+    this.tag = '',
+  ]);
   Slot merge(Json j) {
     final r = number(j['remain']);
     final changed = j.containsKey('tray_type') && j['tray_type'] != material;
@@ -64,6 +71,14 @@ class Slot {
           : changed
           ? null
           : remain,
+      j.containsKey('tag_uid') || j.containsKey('tray_uuid')
+          ? [str(j['tag_uid']), str(j['tray_uuid'])].firstWhere(
+              (s) => s.isNotEmpty && !RegExp(r'^0+$').hasMatch(s),
+              orElse: () => '',
+            )
+          : changed
+          ? ''
+          : tag,
     );
   }
 }
@@ -112,6 +127,8 @@ class Job {
 class PrinterState {
   final Json fields = {};
   final slots = List.generate(4, Slot.new);
+  Slot external = const Slot(254);
+  Slot slot(int i) => i == 254 ? external : slots[i];
   int? active, target;
   String get state => str(fields['gcode_state']);
   bool get printing =>
@@ -184,6 +201,7 @@ class PrinterState {
       fields['gcode_state'] = 'PREPARE';
     }
     fields.addAll({...p}..remove('ams'));
+    if (p.containsKey('vt_tray')) external = external.merge(obj(p['vt_tray']));
     final ams = obj(p['ams']);
     if (ams.containsKey('tray_now')) active = number(ams['tray_now']);
     if (ams.containsKey('tray_tar')) target = number(ams['tray_tar']);
@@ -221,12 +239,13 @@ class PrinterState {
 class Mapping {
   final Map<int, int> slots = {};
   final Map<int, String> colors = {};
+  bool conflict = false;
   Mapping(PrinterState p, Job? job) {
     final m = p.fields['ams_mapping'];
     if (m is List) {
       for (var i = 0; i < m.length; i++) {
         final n = number(m[i]);
-        if (n != null && n >= 0 && n < 4) slots[i] = n;
+        if (n != null && ((n >= 0 && n < 4) || n == 254)) slots[i] = n;
       }
     }
     final details = rows(job?.data['amsDetailMapping']);
@@ -234,7 +253,10 @@ class Mapping {
       final d = details[i];
       final t = number(d['filamentIndex']) ?? i;
       final n = number(d['slotId'] ?? d['ams']);
-      if (n != null && n >= 0 && n < 4) slots.putIfAbsent(t, () => n);
+      if (n != null && ((n >= 0 && n < 4) || n == 254)) {
+        if (slots[t] != null && slots[t] != n) conflict = true;
+        slots.putIfAbsent(t, () => n);
+      }
       colors[t] = hex(d['targetColor'] ?? d['sourceColor']);
     }
   }

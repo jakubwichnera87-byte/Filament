@@ -33,7 +33,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Filament.lnk" "$INSTDIR\filament.exe"
   CreateShortcut "$DESKTOP\Filament.lnk" "$INSTDIR\filament.exe"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayName" "Filament"
-  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "1.1.0"
+  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "1.2.0"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayIcon" "$INSTDIR\filament.exe"
   WriteRegStr HKCU "${PRODUCT_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
 SectionEnd

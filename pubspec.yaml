@@ -1,7 +1,7 @@
 name: filament
 description: Polski monitor wydruków A1 mini z AMS Lite
 publish_to: none
-version: 1.1.0+2
+version: 1.2.0+3
 environment:
   sdk: ">=3.10.0 <4.0.0"
 dependencies:
@@ -19,6 +19,10 @@ dependencies:
   path: ^1.9.1
   sqlite3: ^2.9.4
   crypto: ^3.0.8
+  uuid: ^4.5.1
+  xml: ^6.5.0
+  qr: ^3.0.2
+  basic_utils: ^5.8.2
   ffi: ^2.2.0
   win32: ^6.4.0
   sqlite3_flutter_libs: 0.5.41

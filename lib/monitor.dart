@@ -8,6 +8,7 @@ import 'cloud.dart';
 import 'model.dart';
 import 'gcode.dart';
 import 'store.dart';
+import 'inventory.dart';
 
 final monitorProvider = ChangeNotifierProvider((ref) => Monitor()..restore());
 
@@ -16,6 +17,41 @@ class Monitor extends ChangeNotifier {
   BambuCloudService cloud = BambuCloudService();
   MqttService? mqtt;
   Store? store;
+  Inventory? stock;
+  String accountingWarning = '';
+  void account() {
+    final inventory = stock;
+    final printer = selected?.serial;
+    if (inventory == null || printer == null || demo) return;
+    try {
+      final current = job;
+      if (current != null) {
+        inventory.observe(printer, live, current, timeline);
+      } else if (live.printing && live.ids.length == 1) {
+        // Record the device's task before its cloud history becomes visible.
+        inventory.observe(
+          printer,
+          live,
+          Job({
+            'id': live.ids.single,
+            'deviceId': printer,
+            'plateIndex': live.plate,
+            'title': live.title,
+          }),
+          timeline,
+        );
+      }
+      if (inventory.watching.isNotEmpty) {
+        for (final j in history.where((j) => j.done)) {
+          inventory.finish(printer, j);
+        }
+      }
+      accountingWarning = '';
+    } catch (_) {
+      accountingWarning = 'Nie udało się rozliczyć wydruku. Sprawdź magazyn.';
+    }
+  }
+
   PrinterState live = PrinterState();
   Printer? selected;
   List<Printer> printers = [];
@@ -235,6 +271,7 @@ class Monitor extends ChangeNotifier {
   }
 
   void report(Json data) {
+    account();
     final old = identity;
     final source = live.fields['url'];
     final printing = live.printing;
@@ -246,6 +283,7 @@ class Monitor extends ChangeNotifier {
       _resetPlan();
       if (live.printing || printing) unawaited(sync());
     }
+    account();
     if (live.printing &&
         timeline == null &&
         !_analyzing &&
@@ -308,6 +346,7 @@ class Monitor extends ChangeNotifier {
         _retry?.cancel();
         unawaited(_plan());
       }
+      account();
       await store?.put(scope, res.jobs);
     } catch (e) {
       if (epoch == _epoch) {
@@ -354,6 +393,7 @@ class Monitor extends ChangeNotifier {
                 live.total == old.layers ||
                 old.layers == 1)) {
           timeline = old;
+          account();
           return;
         }
       }
@@ -378,6 +418,7 @@ class Monitor extends ChangeNotifier {
             continue;
           }
           timeline = value;
+          account();
           if (cacheable) await store?.save(localScope, key, value);
           break;
         } catch (_) {
@@ -415,7 +456,7 @@ class Monitor extends ChangeNotifier {
     selected = Printer('DEMO', 'A1 mini', 'Bambu Lab A1 mini', true);
     connection = 'Demo';
     last = DateTime.now();
-    const colors = ['45D79B', 'FF875E', '8F86FF', 'E9DAB9'];
+    const colors = ['00AE42', 'FFFFFF', '000000', '1F79E5'];
     live.update({
       'gcode_state': 'RUNNING',
       'subtask_name': 'Lis polarny • edycja leśna',
@@ -438,7 +479,7 @@ class Monitor extends ChangeNotifier {
                 {
                   'id': i,
                   'tray_color': colors[i],
-                  'tray_type': 'PLA',
+                  'tray_type': i == 3 ? 'PETG' : 'PLA',
                   'remain': [71, 45, 83, 29][i],
                 },
             ],
@@ -460,6 +501,8 @@ class Monitor extends ChangeNotifier {
       ],
       true,
       240,
+      null,
+      const {0: 85, 1: 120, 2: 105, 3: 110},
     );
     const names = [
       'Uchwyt na słuchawki',

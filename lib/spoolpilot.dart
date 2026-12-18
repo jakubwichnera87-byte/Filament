@@ -10,6 +10,7 @@ typedef BackupSpool = ({
   num grams,
   String location,
   bool archived,
+  String tag,
 });
 typedef BackupDrying = ({
   int id,
@@ -211,6 +212,9 @@ class SpoolBackup {
           grams: cleanGrams(net),
           location: labels.isEmpty ? _text(r['location'], 100) : labels,
           archived: archive,
+          tag: [r['tag_uid'], r['tray_uuid']]
+              .map((v) => Accounting.hashTag(_text(v, 128)))
+              .firstWhere((s) => s.isNotEmpty, orElse: () => ''),
         ));
       });
     }
@@ -436,6 +440,18 @@ extension ImportSpoolPilot on Inventory {
           'UPDATE spool SET capacity=?,grams=?,location=?,archived=? WHERE source=? AND code=?',
           [r.capacity, r.grams, r.location, r.archived ? 1 : 0, r.id, r.code],
         );
+      }
+    }
+    _ensureIds();
+    for (final s in plan.backup.rolls.where(
+      (r) => r.tag.isNotEmpty && !r.archived,
+    )) {
+      final row = _db.select(
+        'SELECT uid FROM spool WHERE source=? AND code=? AND archived=0',
+        [s.id, s.code],
+      ).firstOrNull;
+      if (row != null && !tags.containsKey(s.tag)) {
+        _put('tag', s.tag, {'uid': row['uid']});
       }
     }
     for (final d in plan.logs) {

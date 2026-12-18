@@ -17,7 +17,12 @@ final inventoryProvider = FutureProvider.family<Inventory, bool>((
         );
   try {
     final stock = Inventory(db, catalog);
-    if (demo) stock.seedDemo();
+    if (demo) {
+      stock.seedDemo();
+      for (final entry in [6, 5, 2, 3].asMap().entries) {
+        stock.assign('DEMO', Slot(entry.key), stock.spools[entry.value]);
+      }
+    }
     ref.onDispose(stock.close);
     return stock;
   } catch (_) {
@@ -193,6 +198,12 @@ class _StockPageState extends ConsumerState<StockPage> {
   @override
   Widget build(BuildContext context) {
     final data = ref.watch(inventoryProvider(widget.demo));
+    final activeStock = data.asData?.value;
+    if (activeStock != null) ref.watch(stockEvents(activeStock));
+    final waiting =
+        activeStock != null &&
+        !widget.demo &&
+        ref.watch(linkProvider(activeStock).select((c) => c.preview != null));
     return SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -220,6 +231,17 @@ class _StockPageState extends ConsumerState<StockPage> {
                           badge('Demo', amber)
                         else if (data.hasValue) ...[
                           if (wide) ...[badge('Na urządzeniu'), gap()],
+                          IconButton(
+                            tooltip: 'Wi-Fi • Wspólny magazyn',
+                            color: waiting ? amber : lime,
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => LinkPage(stock),
+                              ),
+                            ),
+                            icon: const Icon(Icons.sync_alt),
+                          ),
                           _action(
                             Icons.file_upload_outlined,
                             'Import',
@@ -438,6 +460,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         ],
       ),
     );
+    if (stock.bills.isNotEmpty) rows.add(() => usageButton(context, stock));
     if (!widget.demo && all.isEmpty) {
       rows.add(
         () => OutlinedButton.icon(
