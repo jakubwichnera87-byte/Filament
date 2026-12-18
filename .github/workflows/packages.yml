@@ -1,0 +1,20 @@
+name: Testowe wydanie Filament 1.1.0
+on:
+  push:
+    branches: [packages-1.1.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'jakubwichnera87-byte/Filament'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check SHA256SUMS.txt
+      - name: Opublikuj sprawdzone instalatory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.1.0 --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Filament 1.1.0 • Magazyn i import SpoolPilot" --notes "Android 7+ i Windows 10/11 x64. Magazyn, 342 warianty Bambu Lab, suszenie, zakupy i lokalny import JSON SpoolPilot. APK jest podpisany kluczem projektu, instalator Windows nie ma podpisu Authenticode. Sprawdź SHA-256 przed instalacją. Połączenie z rzeczywistą A1 mini wymaga jeszcze weryfikacji." Filament-1.1.apk Filament-Setup-1.1-x64.exe SHA256SUMS.txt
