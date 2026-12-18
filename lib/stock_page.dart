@@ -243,7 +243,13 @@ class _StockPageState extends ConsumerState<StockPage> {
                                   ),
                                   body: ListView(
                                     padding: const EdgeInsets.all(14),
-                                    children: [PreferencesPanel(stock)],
+                                    children: [
+                                      if (_canUpdate) ...[
+                                        UpdatePanel(stock),
+                                        gap(),
+                                      ],
+                                      PreferencesPanel(stock),
+                                    ],
                                   ),
                                 ),
                               ),

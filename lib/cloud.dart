@@ -9,6 +9,7 @@ import 'package:mqtt_client/mqtt_server_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'gcode.dart';
 import 'model.dart';
+import 'version.dart';
 
 class Problem implements Exception {
   final String message;
@@ -57,7 +58,7 @@ class BambuCloudService {
               receiveTimeout: const Duration(seconds: 20),
               followRedirects: false,
               headers: {
-                'User-Agent': 'Filament/1.4.1',
+                'User-Agent': 'Filament/$filamentVersion',
                 'Accept': 'application/json',
                 'X-BBL-Client-Name': 'Filament',
                 'X-BBL-Client-Version': '01.00.00.00',

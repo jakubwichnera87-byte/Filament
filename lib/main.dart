@@ -21,6 +21,8 @@ import 'cloud.dart';
 import 'model.dart';
 import 'monitor.dart';
 import 'gcode.dart';
+import 'updates.dart';
+import 'version.dart';
 
 part 'dashboard.dart';
 part 'history.dart';
@@ -31,6 +33,7 @@ part 'print_archive.dart';
 part 'link_page.dart';
 part 'usage_page.dart';
 part 'planning_ui.dart';
+part 'update_ui.dart';
 
 const bg = Color(0xff0c1012),
     surface = Color(0xff151b1e),
@@ -171,7 +174,22 @@ class Root extends ConsumerStatefulWidget {
 class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
   final tracker = AlertTracker();
   late final Monitor source;
-  Timer? alertTimer;
+  Timer? alertTimer, updateTimer;
+  void checkUpdates() {
+    final db = source.stock;
+    if (mounted && _canUpdate && db != null && !source.demo) {
+      unawaited(ref.read(updaterProvider(db)).wake());
+    }
+  }
+
+  Future<void> cleanCache() async {
+    try {
+      await cleanUpdates(await _updateDirectory());
+    } catch (_) {
+      /* A temporary cache failure should never block startup. */
+    }
+  }
+
   void publish() {
     final db = source.stock;
     if (!mounted ||
@@ -191,6 +209,11 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
     source = ref.read(monitorProvider);
     if (Platform.isAndroid || Platform.isWindows) {
       source.addListener(publish);
+      unawaited(cleanCache());
+      updateTimer = Timer.periodic(
+        const Duration(hours: 1),
+        (_) => checkUpdates(),
+      );
       alertTimer = Timer.periodic(const Duration(minutes: 1), (_) => publish());
     }
   }
@@ -198,6 +221,7 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    updateTimer?.cancel();
     alertTimer?.cancel();
     source.removeListener(publish);
     super.dispose();
@@ -207,6 +231,7 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final m = ref.read(monitorProvider);
     if (state != AppLifecycleState.resumed || m.demo) return;
+    checkUpdates();
     final db = m.stock;
     if (db != null) unawaited(ref.read(linkProvider(db)).wake());
     if (m.selected != null) {
@@ -227,6 +252,7 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
       ref.listen(stockEvents(inventory), (_, _) => Future.microtask(publish));
       if (m.stock != inventory) {
         m.stock = inventory;
+        Future.microtask(checkUpdates);
         Future.microtask(m.account);
         Future.microtask(publish);
       }
@@ -465,6 +491,8 @@ class _AccessState extends State<Access> {
                     label: const Text('Otwórz magazyn bez logowania'),
                   ),
                 ),
+                if (_canUpdate && m.stock != null)
+                  UpdatePanel(m.stock!, compact: true),
                 Center(
                   child: Text(
                     'Niezależna aplikacja do podglądu wydruków.\nHasło nie jest zapisywane.',
@@ -591,6 +619,8 @@ class _HomeState extends State<Home> {
                           ),
                       ],
                     ),
+                    if (_canUpdate && !m.demo && index == 0 && m.stock != null)
+                      UpdatePanel(m.stock!, compact: true, hideIfCurrent: true),
                     if (m.warning.isNotEmpty) notice(m.warning),
                     if (!m.fresh && !m.demo && index == 0)
                       notice(
@@ -649,7 +679,7 @@ class _HomeState extends State<Home> {
                               ),
                             const Divider(),
                             gap(10),
-                            dim('Filament  •  1.4.1'),
+                            dim('Filament  •  $filamentVersion'),
                           ],
                         ),
                       ),
@@ -716,6 +746,7 @@ class Settings extends StatelessWidget {
         ),
       ]),
     ),
+    if (_canUpdate && m.stock != null && !m.demo) UpdatePanel(m.stock!),
     if (m.stock != null) PreferencesPanel(m.stock!, demo: m.demo),
     panel(
       stack([
@@ -734,7 +765,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.4.1  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament $filamentVersion  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),

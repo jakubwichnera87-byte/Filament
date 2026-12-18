@@ -1,14 +1,28 @@
-# Filament 1.4.1
+# Filament 1.5.0
 
 Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz prowadzenia magazynu filamentów. Android i Windows łączą się z Bambu Cloud niezależnie. Projekt nie jest powiązany z producentem ani z Bambuddy.
 
-[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Pobierz Filament 1.4.1](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.4.1) · [Wszystkie wydania](https://github.com/jakubwichnera87-byte/Filament/releases)
+[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Pobierz Filament 1.5.0](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.5.0) · [Wszystkie wydania](https://github.com/jakubwichnera87-byte/Filament/releases)
 
 ![Filament na Windows z przykładowym wydrukiem wielokolorowym](docs/windows.png)
 
 [Podgląd na Androidzie](docs/android.png) · [Kod aplikacji](lib) · [Testy](test)
 
-## Filament 1.4.1
+## Aktualizacje w aplikacji od 1.5.0
+
+**Pierwsze przejście z wersji 1.4.1 lub starszej** wymaga ręcznego uruchomienia [APK na Androidzie](https://github.com/jakubwichnera87-byte/Filament/releases/download/v1.5.0/Filament-1.5.0.apk) i [instalatora na Windows x64](https://github.com/jakubwichnera87-byte/Filament/releases/download/v1.5.0/Filament-Setup-1.5.0-x64.exe). Zamknij Filament na PC i zainstaluj wydanie na dotychczasowej wersji. Nie odinstalowuj aplikacji ani nie czyść danych. Baza magazynu pozostaje na miejscu.
+
+**Kolejne wydania** możesz zainstalować bez otwierania przeglądarki i wyszukiwania plików. Każde urządzenie aktualizujesz oddzielnie. Wystarczy dostęp do internetu przez Wi-Fi lub sieć komórkową. Telefon poradzi sobie również przy wyłączonym komputerze, bez Tailscale i logowania do Bambu.
+
+1. Otwórz **Ustawienia → Aktualizacje aplikacji**. Możesz też wybrać **Aktualizacje** na ekranie logowania lub ikonę dzwonka w **Magazynie**. W trybie demonstracyjnym aktualizator jest wyłączony.
+2. Wybierz **Sprawdź aktualizacje**. Filament domyślnie sprawdza stabilne wydania na GitHubie raz dziennie podczas pracy. Informacja o nowej wersji pojawi się również na pulpicie. Automatyczne sprawdzanie wyłączysz osobno na każdym urządzeniu.
+3. Po wykryciu nowszej wersji wybierz **Przygotuj aktualizację**. Dopiero wtedy Filament pobierze właściwy instalator. Widać postęp, można też anulować pobieranie. Instalację najlepiej wykonać między wydrukami, bo restart przerwie monitorowanie.
+4. **Android** — wybierz **Zainstaluj** i potwierdź komunikat systemowy. Od Androida 8 przy pierwszej aktualizacji może być potrzebne zezwolenie na instalację aplikacji ze źródła Filament. Po udzieleniu zgody wróć i ponownie wybierz **Zainstaluj**. System sprawdza zgodność aplikacji i certyfikatu.
+5. **Windows 10 lub 11 x64** — wybierz **Zainstaluj i uruchom ponownie**. Dołączony instalator NSIS aktualizuje pliki na koncie bieżącego użytkownika i otwiera ponownie Filament.
+
+Filament sprawdza publiczne wydania repozytorium przez HTTPS. Nie przekazuje GitHubowi danych magazynu, drukarki ani konta Bambu. Przed pobraniem sprawdza podpis RSA/SHA-256 listy sum kontrolnych kluczem publicznym wbudowanym w aplikację. Weryfikuje rozmiar i SHA-256 pakietu po pobraniu oraz przed uruchomieniem. Błąd weryfikacji blokuje instalację pakietu. Plik EXE nie ma podpisu Authenticode, więc Windows może ostrzec o nieznanym wydawcy.
+
+## Magazyn i historia
 
 ### Uzupełnianie powiązań szpul po aktualizacji z 1.4.0 lub starszej wersji
 
@@ -83,7 +97,7 @@ Widżety i alerty zależą od działającego procesu i połączenia z drukarką.
 2. **Magazyn → Szpule → Zmień masę** zawiera opcjonalną cenę w PLN/kg dla całego wariantu. W **Ustawieniach → Koszt energii** podaj średnią moc w W oraz taryfę w PLN/kWh. Pulpit szacuje koszt planowanej płyty. **Historia → Rozliczenia szpul** pokazuje koszt rozliczonego materiału i szacowany koszt energii, jeśli znamy czas, moc i taryfę. Ceny znane w chwili rozliczenia są zapisywane. Przy braku ceny aplikacja może później użyć aktualnej stawki. Koszt nie obejmuje robocizny ani amortyzacji.
 3. Na dole **Magazyn → Zakupy** znajdziesz prognozę na 30 dni. Dla każdego wariantu aplikacja zakłada takie samo zużycie jak w ostatnich 30 dniach, odejmuje gramy w magazynie i opakowania na liście, a brak zaokrągla w górę do pełnych opakowań. Do listy dodajesz je ręcznie. Przed początkiem historii Filament prognoza może użyć datowanych wpisów zużycia z importu SpoolPilot powiązanych ze szpulami. Krótka historia może zaniżać prognozę.
 
-Aktualizacja z wersji 1.1–1.4.0 zachowuje bazę. Przed synchronizacją uaktualnij obie instalacje do 1.4.1. Ustawienia powiadomień pozostają na urządzeniu.
+Przed synchronizacją uaktualnij obie instalacje do 1.5.0. Ustawienia powiadomień pozostają na urządzeniu.
 
 ### Przypisanie szpul i prognoza
 
@@ -180,9 +194,22 @@ Na Windows x64 zainstaluj Flutter, Visual Studio 2022 z pakietem Desktop develop
 
 Pakiet EXE dostarczony razem z tym wydaniem powstał w środowisku Linux z użyciem silnika Flutter Windows x64, kompilatora gen_snapshot dla Windows w Wine, MinGW i NSIS 3.11. Alternatywny host z packaging/desktop.cpp używa bezpośrednio Flutter Windows C API. Rejestrację wtyczek Dart zapewnia Flutter, a SQLite i DPAPI są dostępne przez FFI. Konfiguracja packaging/filament.nsi pakuje pliki z build/desktop. Windows instaluje aplikację dla bieżącego użytkownika.
 
+### Podpisywanie i weryfikacja wydania
+
+Zwiększ numer wersji w pubspec.yaml, lib/version.dart, obu instalatorach i windows/runner/Runner.rc oraz numer kompilacji Androida. Do oficjalnego wydania Windows użyj instalatora NSIS z obsługą przełącznika /FILAMENTUPDATE. W osobnym katalogu umieść gotowe pliki Filament-1.5.0.apk oraz Filament-Setup-1.5.0-x64.exe, podstawiając właściwą wersję. Po ustawieniu tych samych zmiennych środowiska co dla podpisu APK uruchom lokalnie poniższe polecenia z katalogu projektu.
+
+~~~sh
+java packaging/SignUpdate.java 1.5.0 wydanie
+dart run tool/verify_update.dart 1.5.0 wydanie
+~~~
+
+Opublikuj stabilne wydanie z tagiem v1.5.0 i czterema plikami. Do obu instalatorów dołącz SHA256SUMS.txt oraz jego binarny podpis SHA256SUMS.txt.sig. Zachowaj dokładną postać plików, w tym zakończenia wierszy. Klucz prywatny i hasło pozostają poza repozytorium. Klucz publiczny w lib/updates.dart odpowiada certyfikatowi podpisującemu oryginalną aplikację. Dla niezależnej dystrybucji zmień klucz publiczny i repozytorium przed pierwszą kompilacją.
+
+Po publikacji polecenie `dart run tool/verify_update.dart 1.5.0 wydanie --live` pobiera metadane, sumy i podpis najnowszego wydania z GitHuba. Sprawdza oba lokalne pliki tym samym kodem, którego używa aplikacja.
+
 ## Stan testów
 
-Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowne otwarcie obu baz po przerwaniu zapisu, ponowienie synchronizacji, oczekiwanie na interfejs VPN, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Instalator Windows i aktualizację bazy z wcześniejszych wersji sprawdzono w Wine. Testy połączeń TLS używają lokalnego serwera. Połączenia przez rzeczywiste LTE i Tailscale wymagają sprawdzenia na obu urządzeniach. Systemowe powiadomienia i widżety wymagają jeszcze weryfikacji na urządzeniach. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
+Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowne otwarcie obu baz po przerwaniu zapisu, ponowienie synchronizacji, oczekiwanie na interfejs VPN, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Testy aktualizacji obejmują wykrywanie wersji, kontrolę podpisu i sum, anulowanie pobierania, podmianę pliku oraz symulację zgody systemowej Androida. Instalator Windows i aktualizację bazy z wcześniejszych wersji sprawdzono w Wine. Testy połączeń TLS używają lokalnego serwera. Połączenia przez rzeczywiste LTE i Tailscale wymagają sprawdzenia na obu urządzeniach. Systemowe powiadomienia i widżety wymagają jeszcze weryfikacji na urządzeniach. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
 
 ## Test z drukarką
 
