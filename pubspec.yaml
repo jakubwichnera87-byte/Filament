@@ -1,0 +1,39 @@
+name: filament
+description: Polski monitor wydruków A1 mini z AMS Lite
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  dio: ^5.9.0
+  mqtt_client: ^10.11.0
+  flutter_secure_storage: ^10.0.0
+  archive: ^4.0.7
+  path_provider: ^2.1.5
+  path_provider_android: 2.2.22
+  path: ^1.9.1
+  sqlite3: ^2.9.4
+  sqlite3_flutter_libs: 0.5.41
+  drift: 2.30.0
+  intl: ^0.20.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - fonts/LICENSE.txt
+  fonts:
+    - family: Open Sans
+      fonts:
+        - asset: fonts/OpenSans-Regular.ttf
+        - asset: fonts/OpenSans-Semibold.ttf
+          weight: 600
+        - asset: fonts/OpenSans-Bold.ttf
+          weight: 700
