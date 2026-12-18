@@ -1,0 +1,21 @@
+name: Wydanie Filament 1.4.0
+on:
+  push:
+    branches: [packages-1.4.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'jakubwichnera87-byte/Filament'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check SHA256SUMS.txt
+      - name: Sprawdź tag i opublikuj instalatory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.4.0" --jq .sha)" = "5448e1dd06aab6701df168a030053573f5d6b687"
+          gh release create v1.4.0 --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Filament 1.4.0 • Statystyki, powiadomienia i Tailscale" --notes-file notes.md Filament-1.4.apk Filament-Setup-1.4-x64.exe SHA256SUMS.txt
