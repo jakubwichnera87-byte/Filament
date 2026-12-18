@@ -322,6 +322,7 @@ extension Accounting on Inventory {
       'changed': changed.toList(),
       'remapped': remapped,
       'route': route,
+      'flush': ?plan?.flushGrams,
       'plate': p.plate ?? job.plate,
       'reason': reason,
       'used': used,
@@ -370,7 +371,10 @@ extension Accounting on Inventory {
       'status': why.isEmpty ? 'auto' : 'pending',
       'why': why,
       'total': job.grams,
-      'estimate': requested,
+      'failed': job.status == 3,
+      if (job.status == 2 && prior['flush'] != null)
+        'flush': cleanGrams(prior['flush']),
+      'estimate': job.status == 3 ? <String, num>{} : requested,
       'used': why.isEmpty ? requested : <String, num>{},
     };
     _change(() {
@@ -395,14 +399,26 @@ extension Accounting on Inventory {
     }
   }
 
-  void correct(String key, Map<String, num> amounts) => _change(() {
+  void correct(
+    String key,
+    Map<String, num> amounts, {
+    num? flush,
+    bool editFlush = false,
+  }) => _change(() {
     final bill = bills[key]!;
     final old = debits(bill);
+    final grams = cleanGrams(amounts.values.fold<num>(0, (a, b) => a + b));
+    var purge = editFlush ? flush : bill['flush'] as num?;
+    if (!editFlush && purge != null && purge > grams) purge = null;
+    if (purge != null && (!purge.isFinite || purge < 0 || purge > grams)) {
+      throw ArgumentError('Płukanie przekracza zużycie');
+    }
     _adjust(old, amounts);
     _put('bill', key, {
       ...bill,
       'status': amounts.isEmpty ? 'undone' : 'manual',
       'used': amounts,
+      'flush': amounts.isEmpty || purge == null ? null : cleanGrams(purge),
       ...valuation(amounts, number(bill['minutes'])),
       'edits': [
         ...bill['edits'] as List? ?? [],

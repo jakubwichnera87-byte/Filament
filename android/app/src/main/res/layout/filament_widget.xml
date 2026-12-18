@@ -7,6 +7,8 @@
     <TextView android:id="@+id/widgetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="Otwórz Filament" android:textSize="17sp" android:textColor="#F0F6F5" android:maxLines="1" android:ellipsize="end"
         android:layout_marginTop="2dp" android:textStyle="bold"/>
+    <ImageView android:id="@+id/widgetStrip" android:layout_width="match_parent" android:layout_height="13dp"
+        android:layout_marginTop="2dp" android:contentDescription="Plan zmian kolorów i bieżąca pozycja" android:scaleType="fitXY" android:visibility="gone"/>
     <TextView android:id="@+id/widgetLine" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="" android:textSize="14sp" android:textColor="#63E9A1" android:maxLines="1" android:ellipsize="end"
         android:layout_marginTop="2dp" android:textStyle="normal"/>

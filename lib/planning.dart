@@ -89,7 +89,6 @@ extension Planning on Inventory {
   List<PurchasePlan> shoppingForecast(DateTime now) {
     final start = now.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
     final end = now.millisecondsSinceEpoch;
-    var firstLive = end + 1;
     final amounts = <String, num>{};
     void add(String code, num grams) {
       if (grams.isFinite && grams > 0 && balances.containsKey(code)) {
@@ -97,39 +96,8 @@ extension Planning on Inventory {
       }
     }
 
-    for (final bill in bills.values) {
-      final time = number(bill['time']);
-      if (time == null || time > end) continue;
-      final boundary = number(bill['start']) ?? time;
-      if (boundary < firstLive) firstLive = boundary;
-      if (time < start || !['auto', 'manual'].contains(bill['status'])) {
-        continue;
-      }
-      booked(bill).forEach(add);
-    }
-    if (firstLive > start) {
-      final sources = {
-        for (final s in allSpools.values)
-          if (s.source != null) s.source!: s.code,
-      };
-      for (final record in records('spool_usage_logs')) {
-        final fields = record.details.split('  •  ');
-        if (fields.length < 3 ||
-            !fields[1].startsWith('Szpula SP #') ||
-            !fields[2].endsWith(' g')) {
-          continue;
-        }
-        final code = sources[int.tryParse(fields[1].split('#').last)];
-        final stamp = DateTime.tryParse(fields.first)?.millisecondsSinceEpoch;
-        final grams = num.tryParse(fields[2].split(' ').first);
-        if (code != null &&
-            grams != null &&
-            stamp != null &&
-            stamp >= start &&
-            stamp < firstLive) {
-          add(code, grams);
-        }
-      }
+    for (final e in usageEvents(start, end + 1)) {
+      e.materials.forEach(add);
     }
     final result = <PurchasePlan>[];
     for (final e in amounts.entries) {

@@ -7,6 +7,17 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Autostart and manual launch can overlap. Keep one writer per session.
+  HANDLE instanceLock = CreateMutexW(nullptr, FALSE, L"Local\\pl.nitka.Filament");
+  if (instanceLock && GetLastError() == ERROR_ALREADY_EXISTS) {
+    CloseHandle(instanceLock);
+    if (HWND window = FindWindowW(nullptr, L"Filament")) {
+      if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+      SetForegroundWindow(window);
+    }
+    return 0;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

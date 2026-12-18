@@ -12,6 +12,7 @@ part 'spoolpilot.dart';
 part 'consumption.dart';
 part 'merge.dart';
 part 'planning.dart';
+part 'analytics.dart';
 
 num cleanGrams(num n) {
   final rounded = (n * 1000).round();
@@ -516,5 +517,27 @@ class Inventory {
       note: 'Po otwarciu opakowania',
     );
     setQuantity('10200', 1);
+    // Example receipts live only in the isolated demo database.
+    _change(() {
+      for (var i = 0; i < 42; i++) {
+        final when = DateTime.now().subtract(
+          Duration(hours: 4 + i * i * 3 + i * 8),
+        );
+        final s = spools[[6, 5, 3, 6, 2, 4, 5][i % 7]]!;
+        final failed = i % 9 == 4;
+        final grams = cleanGrams((14.3 + (i * 17) % 90) * (failed ? .35 : 1));
+        _put('bill', 'demo-$i', {
+          'time': when.millisecondsSinceEpoch,
+          'title': 'Wydruk demonstracyjny #${i + 1}',
+          'status': failed ? 'manual' : 'auto',
+          'failed': failed,
+          'used': {s.uid: grams},
+          'materials': {s.code: grams},
+          'materialCost': (grams * 8).round(),
+          'powerCost': 12,
+          'flush': i % 3 == 0 ? cleanGrams(grams * .14) : 0,
+        });
+      }
+    });
   }
 }

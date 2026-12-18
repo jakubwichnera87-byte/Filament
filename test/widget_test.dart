@@ -106,6 +106,26 @@ void main() {
           await tester.tapAt(const Offset(10, 10));
           await tester.pumpAndSettle();
         }
+        if (menu[i] == 'Statystyki') {
+          final chart = find.text('Zużycie filamentu');
+          await tester.ensureVisible(chart);
+          await tester.pumpAndSettle();
+          expect(find.text('W tym płukanie'), findsOneWidget);
+          expect(find.text('Nieudane wydruki'), findsOneWidget);
+          await capture('usage');
+          await tester.ensureVisible(find.text('Rok'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Rok'));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(chart);
+          await tester.pumpAndSettle();
+          await capture('annual');
+          await tester.ensureVisible(find.text('Ranking kolorów'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Masa'));
+          await tester.pumpAndSettle();
+          await capture('ranking');
+        }
         if (menu[i] == 'Magazyn') {
           expect(find.text('Dodaj szpulę'), findsOneWidget);
           await capture('stock');

@@ -65,18 +65,22 @@ class ColorTimeline {
   final int layers;
   final int? reportedChanges;
   final Map<int, double> weights;
+  // Part of the sliced mass, never an additional debit.
+  final double? flushGrams;
   ColorTimeline(
     this.parts,
     this.timed,
     this.layers, [
     this.reportedChanges,
     this.weights = const {},
+    this.flushGrams,
   ]);
   String save() => jsonEncode({
     'parts': parts,
     'timed': timed,
     'layers': layers,
     'changes': reportedChanges,
+    'flush': ?flushGrams,
     'weights': {for (final e in weights.entries) '${e.key}': e.value},
   });
   factory ColorTimeline.read(String s) {
@@ -90,6 +94,7 @@ class ColorTimeline {
         for (final e in obj(j['weights']).entries)
           int.parse(e.key): (e.value as num).toDouble(),
       },
+      (j['flush'] as num?)?.toDouble(),
     );
   }
   double position(PrinterState p) => timed && p.percent != null
@@ -249,11 +254,33 @@ class GCodeAnalyzer {
     r'^;\s*(?:total filament weight|filament used)\s*\[g\]\s*[:=]\s*(.+)',
     caseSensitive: false,
   );
+  static final _flushMarker = RegExp(
+    r'^;\s*(?:flush|purge)[ _](start|end)\b',
+    caseSensitive: false,
+  );
+  static final _flushMass = RegExp(
+    r'^;\s*(?:filament used for flushing|flushed filament|flush(?:ed)? (?:weight|mass)|filament flush)\s*\[g\]\s*[:=]\s*(.+)',
+    caseSensitive: false,
+  );
+  static final _property = RegExp(
+    r'^;\s*filament_(density|diameter)\s*=\s*(.+)',
+    caseSensitive: false,
+  );
+
   static Future<ColorTimeline> parse(
     Stream<String> lines, {
     Map<int, double>? plateGrams,
   }) async {
     List<double>? grams;
+    final properties = <String, List<double>>{};
+    final flushed = <int, double>{};
+    bool flushing = false, malformed = false;
+    double? reportedFlush;
+    int markedSwitches = 0, lastFlushIndex = -1;
+    List<double> values(String s) => s
+        .split(RegExp('[,;]'))
+        .map((v) => double.tryParse(v.trim()) ?? double.nan)
+        .toList();
     bool inconsistent = false;
     final changes = <(int, int, int, _Extrusion)>[];
     var axis = _Extrusion();
@@ -277,6 +304,27 @@ class GCodeAnalyzer {
       line++;
       final s = raw.trimLeft();
       if (s.startsWith(';')) {
+        final marker = _flushMarker.firstMatch(s);
+        if (marker != null) {
+          final start = marker[1]!.toLowerCase() == 'start';
+          if (start == flushing) malformed = true;
+          flushing = start;
+        }
+        final mass = _flushMass.firstMatch(s);
+        if (mass != null) {
+          final items = values(mass[1]!);
+          if (items.every((e) => e.isFinite && e >= 0)) {
+            final total = items.reduce((a, b) => a + b);
+            if (reportedFlush != null && (total - reportedFlush).abs() > .01) {
+              malformed = true;
+            }
+            reportedFlush = total;
+          } else {
+            malformed = true;
+          }
+        }
+        final prop = _property.firstMatch(s);
+        if (prop != null) properties[prop[1]!.toLowerCase()] = values(prop[2]!);
         final weight = _grams.firstMatch(s);
         if (weight != null) {
           final next = weight[1]!
@@ -302,7 +350,17 @@ class GCodeAnalyzer {
         }
         continue;
       }
+      final lastFeed = axis.feed;
       axis.read(s);
+      // Startup priming, a prime tower and normal object moves are excluded.
+      if (flushing && changes.length > 1 && axis.feed > lastFeed) {
+        final tool = changes.last.$1;
+        flushed[tool] = (flushed[tool] ?? 0) + axis.feed - lastFeed;
+        if (lastFlushIndex != changes.length) {
+          markedSwitches++;
+          lastFlushIndex = changes.length;
+        }
+      }
       if (s.startsWith('M73 ')) {
         final args = {
           for (final m in _params.allMatches(s.split(';').first))
@@ -407,7 +465,59 @@ class GCodeAnalyzer {
         used.any((t) => (weights[t] ?? 0) <= 0)) {
       weights.clear();
     }
-    return ColorTimeline(parts, timed, total, reported, weights);
+    double? flushMass() {
+      if (malformed || flushing) return null;
+      final total = weights.values.fold<double>(0, (n, g) => n + g);
+      if (reportedFlush != null) {
+        return total == 0 || reportedFlush <= total ? reportedFlush : null;
+      }
+      if (parts.length == 1) return (reported ?? 0) == 0 ? 0 : null;
+      if (markedSwitches != parts.length - 1 ||
+          (reported ?? 0) > markedSwitches) {
+        return null;
+      }
+      final feeds = <int, double>{};
+      for (final part in parts) {
+        feeds[part.tool] = (feeds[part.tool] ?? 0) + part.feed;
+      }
+      double? setting(String name, int t) {
+        final v = properties[name];
+        if (v == null || v.isEmpty) return null;
+        final index = v.length == 1
+            ? 0
+            : v.length == used.length
+            ? used.indexOf(t)
+            : t;
+        if (index < 0 ||
+            index >= v.length ||
+            !v[index].isFinite ||
+            v[index] <= 0) {
+          return null;
+        }
+        return v[index];
+      }
+
+      double amount = 0;
+      for (final e in flushed.entries) {
+        final density = setting('density', e.key),
+            diameter = setting('diameter', e.key);
+        final grams = weights[e.key], feed = feeds[e.key]!;
+        // Convert mm³ to cm³, or apportion a tool's reported grams by E.
+        if (density != null && diameter != null) {
+          amount += e.value * pi * diameter * diameter / 4 * density / 1000;
+        } else if (grams != null && feed > e.value) {
+          amount += grams * e.value / feed;
+        } else {
+          return null;
+        }
+      }
+      if (!amount.isFinite || amount <= 0 || (total > 0 && amount > total)) {
+        return null;
+      }
+      return amount;
+    }
+
+    return ColorTimeline(parts, timed, total, reported, weights, flushMass());
   }
 
   static Map<int, double>? _metadata(Archive archive, int index) {

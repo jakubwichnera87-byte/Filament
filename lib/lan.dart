@@ -25,6 +25,27 @@ bool privateIp(String ip) {
       b[0] == 172 && b[1] >= 16 && b[1] <= 31;
 }
 
+// Tailscale assigns IPv4 addresses from RFC 6598. The range is shared
+// with carrier NAT, so Windows must also identify the Tailscale adapter.
+bool tailAddress(String ip) {
+  final a = InternetAddress.tryParse(ip);
+  if (a == null || a.type != InternetAddressType.IPv4) return false;
+  final b = a.rawAddress;
+  return b[0] == 100 && b[1] >= 64 && b[1] <= 127;
+}
+
+bool syncAdapter(String name, String ip) =>
+    privateIp(ip) ||
+    (tailAddress(ip) && name.toLowerCase().contains('tailscale'));
+
+bool acceptsPeer(String bound, String remote) => bound == '127.0.0.1'
+    ? remote == '127.0.0.1'
+    : tailAddress(bound)
+    ? tailAddress(remote)
+    : privateIp(bound) && privateIp(remote);
+
+String routeName(String ip) => tailAddress(ip) ? 'Tailscale' : 'Sieć lokalna';
+
 Json makeIdentity() {
   final pair = CryptoUtils.generateEcKeyPair();
   final key = pair.privateKey as ECPrivateKey;
@@ -61,7 +82,7 @@ class LanHost {
   final Json identity;
   final Future<bool> Function(String) approve;
   final Future<void> Function(String) saveToken;
-  final void Function()? received;
+  final void Function()? received, contacted;
   String? token;
   String? _ticket;
   DateTime? expires;
@@ -73,9 +94,15 @@ class LanHost {
     required this.saveToken,
     this.token,
     this.received,
+    this.contacted,
   });
 
   Future<void> open(String address, {int port = syncPort}) async {
+    if (address != '127.0.0.1' &&
+        !privateIp(address) &&
+        !tailAddress(address)) {
+      throw const FormatException('Niedozwolony adres');
+    }
     final tls = SecurityContext()
       ..useCertificateChainBytes(utf8.encode(identity['pem']))
       ..usePrivateKeyBytes(utf8.encode(identity['key']));
@@ -107,7 +134,7 @@ class LanHost {
     try {
       final address = request.connectionInfo?.remoteAddress;
       if (address == null ||
-          (!address.isLoopback && !privateIp(address.address)) ||
+          !acceptsPeer(server?.address.address ?? '', address.address) ||
           request.method != 'POST' ||
           request.contentLength < 0 ||
           request.contentLength > _limit) {
@@ -154,6 +181,7 @@ class LanHost {
         token = fresh;
         data = {'token': fresh};
       } else if (path == '/read') {
+        contacted?.call();
         final receipt = stock.local('receipt');
         data = {'seq': stock.sequence, 'operation': receipt?['id']};
         if (body['seq'] != stock.sequence) data['state'] = stock.snapshot();
@@ -207,13 +235,20 @@ class LanPeer {
     this.token,
     bool loopbackTest = false,
   }) {
-    if ((!privateIp(host) && !(loopbackTest && host == '127.0.0.1')) ||
+    if ((!privateIp(host) &&
+            !tailAddress(host) &&
+            !(loopbackTest && host == '127.0.0.1')) ||
         port < 1 ||
         port > 65535 ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
       throw const FormatException();
     }
   }
+  // The checkpoint is scoped to the pinned Windows certificate, not the
+  // transport address. Changing routes therefore preserves offline edits.
+  LanPeer atAddress(String address) =>
+      LanPeer(stock, address, port, pin, token: token);
+
   Json get credentials => {
     'host': host,
     'port': port,
@@ -268,46 +303,73 @@ class LanPeer {
 
   String? seq, localSeq;
   String get checkpoint => 'common:$pin';
+  // Number of local transactions since the last confirmed common revision.
+  // This includes edits to the same spool made in separate transactions.
+  int? get waiting => stock.changesSince(checkpoint);
+
+  DateTime? get lastSync {
+    final t = stock.local('syncTime:$pin')?['ms'];
+    return t is int ? DateTime.fromMillisecondsSinceEpoch(t) : null;
+  }
+
+  void _confirmed() {
+    final now = DateTime.now();
+    // Avoid a disk write for every idle poll.
+    if (lastSync?.difference(now).abs().inMinutes != 0) {
+      stock.remember('syncTime:$pin', {'ms': now.millisecondsSinceEpoch});
+    }
+  }
+
   Future<MergePreview?> inspect() async {
     final saved = stock.local(checkpoint);
     final queued = stock.local('pending:$pin');
     final response = await _post('/read', {
       'seq': queued == null ? (saved?['seq']) : null,
     }, token!);
-    seq = response['seq'];
+    seq = response['seq'] as String;
     localSeq = stock.sequence;
     if (queued == null &&
         saved != null &&
         saved['seq'] == seq &&
         saved['local'] == localSeq) {
+      _confirmed();
       return null;
     }
     Json base = obj(saved?['state']);
     final remote = obj(response['state'] ?? base);
-    if (queued != null && queued['operation'] == response['operation']) {
-      // Recover an interrupted acknowledgement without replaying the debit.
-      if (queued['local'] == localSeq) {
-        stock.replaceShared(
-          obj(queued['state']),
-          checkpoint: checkpoint,
-          operation: queued['operation'],
-        );
-        localSeq = stock.sequence;
-      }
-      base = obj(queued['state']);
-      stock.remember(checkpoint, {'state': base});
-      stock.remember('pending:$pin', null);
-    }
     final phone = stock.snapshot();
-    if (saved != null && stateHash(phone) == stateHash(remote)) {
+    final acknowledged =
+        queued != null && queued['operation'] == response['operation'];
+    if (acknowledged) {
+      // An interrupted response may leave this device with the pre-commit
+      // state plus new offline changes. Diff against that exact state.
+      // Using the merged state would misread PC-only inserts as deletions.
+      if (saved?['operation'] == queued['operation']) {
+        base = obj(queued['state']);
+      } else if (queued['local'] == localSeq) {
+        base = phone;
+      } else if (queued['undo'] != null) {
+        base = patched(obj(queued['state']), obj(queued['undo']));
+      }
+    }
+    if ((saved != null || acknowledged) &&
+        stateHash(phone) == stateHash(remote)) {
       stock.remember(checkpoint, {
         'state': phone,
         'seq': seq,
         'local': localSeq,
+        'operation': response['operation'],
       });
+      if (queued != null) stock.remember('pending:$pin', null);
+      _confirmed();
       return null;
     }
-    return MergePreview(base, phone, remote, first: saved == null);
+    return MergePreview(
+      base,
+      phone,
+      remote,
+      first: saved == null && !acknowledged,
+    );
   }
 
   Future<void> commit(MergePreview plan) async {
@@ -319,6 +381,7 @@ class LanPeer {
     stock.remember('pending:$pin', {
       'operation': id,
       'state': plan.result,
+      'undo': delta(plan.result, plan.phone),
       'local': localSeq,
     });
     final reply = await _post('/commit', {
@@ -337,8 +400,10 @@ class LanPeer {
     stock.remember(checkpoint, {
       'state': plan.result,
       'seq': reply['seq'],
+      'operation': id,
       'local': stock.sequence,
     });
     stock.remember('pending:$pin', null);
+    _confirmed();
   }
 }

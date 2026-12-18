@@ -125,6 +125,21 @@ extension SharedStock on Inventory {
           .firstOrNull?['operation'] ??
       '0';
 
+  int? changesSince(String checkpoint) {
+    final seq = local(checkpoint)?['local'];
+    if (seq == null) return null;
+    final id = seq == '0'
+        ? 0
+        : _db.select('SELECT id FROM revisions WHERE operation=?', [
+            seq,
+          ]).firstOrNull?['id'];
+    if (id == null) return null;
+    return _db.select('SELECT count(*) AS n FROM revisions WHERE id>?', [
+          id,
+        ]).single['n']
+        as int;
+  }
+
   void backupBeforeLink(String peer) {
     final name = 'backup:$peer';
     if (local(name) == null) {
@@ -431,8 +446,19 @@ class MergePreview {
           remote != null &&
           (local['status'] == 'pending' ||
               remote['status'] == 'pending' ||
-              canonical(local['used']) == canonical(remote['used']))) {
-        next = remote['status'] == 'pending' ? local : remote;
+              (canonical(local['used']) == canonical(remote['used']) &&
+                  (local['flush'] == remote['flush'] ||
+                      (local['status'] == 'auto' &&
+                          remote['status'] == 'auto' &&
+                          (local['flush'] == null ||
+                              remote['flush'] == null)))))) {
+        next =
+            remote['status'] == 'pending' ||
+                (local['status'] == 'auto' &&
+                    remote['status'] == 'auto' &&
+                    remote['flush'] == null)
+            ? local
+            : remote;
       } else {
         conflicts.add(
           StockConflict(key, _kindName(key), phoneValue(key), pcValue(key)),

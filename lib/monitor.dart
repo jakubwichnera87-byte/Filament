@@ -503,6 +503,7 @@ class Monitor extends ChangeNotifier {
       240,
       null,
       const {0: 85, 1: 120, 2: 105, 3: 110},
+      18.4,
     );
     const names = [
       'Uchwyt na słuchawki',

@@ -12,6 +12,7 @@ SetCompressor /SOLID lzma
 !define MUI_UNICON "..\windows\runner\resources\app_icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\filament.exe"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -25,7 +26,8 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section
+Section "Filament"
+  SectionIn RO
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File /r "..\build\desktop\*"
@@ -33,13 +35,20 @@ Section
   CreateShortcut "$SMPROGRAMS\Filament.lnk" "$INSTDIR\filament.exe"
   CreateShortcut "$DESKTOP\Filament.lnk" "$INSTDIR\filament.exe"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayName" "Filament"
-  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "1.3.0"
+  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "1.4.0"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayIcon" "$INSTDIR\filament.exe"
   WriteRegStr HKCU "${PRODUCT_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
 SectionEnd
 
+Section /o "Autostart po zalogowaniu do Windows"
+  SetShellVarContext current
+  SetOutPath "$INSTDIR"
+  CreateShortcut "$SMSTARTUP\Filament.lnk" "$INSTDIR\filament.exe"
+SectionEnd
+
 Section "Uninstall"
   SetShellVarContext current
+  Delete "$SMSTARTUP\Filament.lnk"
   Delete "$SMPROGRAMS\Filament.lnk"
   Delete "$DESKTOP\Filament.lnk"
   DeleteRegKey HKCU "${PRODUCT_KEY}"

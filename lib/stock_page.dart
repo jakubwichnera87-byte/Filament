@@ -250,7 +250,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Wi-Fi • Wspólny magazyn',
+                            tooltip: 'Wspólny magazyn • Wi-Fi / Tailscale',
                             color: waiting ? amber : lime,
                             onPressed: () => Navigator.push(
                               context,

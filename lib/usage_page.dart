@@ -118,6 +118,8 @@ class ForecastPanel extends StatelessWidget {
         dim(
           'Szacunek dla całej płyty. Zużycie zostanie rozliczone po zakończeniu.',
         ),
+        if (monitor.timeline?.flushGrams case final double flush)
+          if (flush > 0) dim('W tym płukanie dyszy ≈ ${cleanGrams(flush)} g'),
         if (demands.isEmpty) dim('Czekam na dane z Bambu Cloud.'),
         for (final d in demands)
           Row(
@@ -264,8 +266,13 @@ class UsagePage extends ConsumerWidget {
                             dim(
                               '${bill['why']}${bill['total'] == null ? '' : ' • Plan całej płyty ${bill['total']} g'}',
                             ),
-                          if (used.isNotEmpty)
+                          if (failedPrint(bill))
+                            badge('Wydruk nieudany', amber),
+                          if (used.isNotEmpty) ...[
                             costSummary(stock.billCost(bill)),
+                            if (bill['flush'] case final num flush)
+                              dim('W tym płukanie dyszy ≈ $flush g'),
+                          ],
                           for (final line in used.entries)
                             txt('${_name(line.key)} • ${line.value} g'),
                           Wrap(
@@ -338,8 +345,11 @@ class UsagePage extends ConsumerWidget {
 
   Future<void> edit(BuildContext context, String key, Json bill) async {
     final values = <String, String>{};
+    var flush = str(bill['flush']);
     final preset = bill['status'] == 'auto' || bill['status'] == 'manual'
         ? debits(bill)
+        : failedPrint(bill)
+        ? <String, dynamic>{}
         : obj(bill['estimate']);
     for (final s in stock.spools.values) {
       values[s.uid] = str(preset[s.uid]);
@@ -370,6 +380,20 @@ class UsagePage extends ConsumerWidget {
                   ),
                   onChanged: (v) => values[s.uid] = v.trim(),
                 ),
+              TextFormField(
+                initialValue: flush,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'W tym płukanie dyszy (g)',
+                  hintText: 'Puste = brak danych',
+                ),
+                onChanged: (v) => flush = v.trim(),
+              ),
+              dim(
+                'Płukanie jest częścią wpisanego zużycia. Nie dodawaj go drugi raz.',
+              ),
               if (error.isNotEmpty) notice(error),
             ]),
           ),
@@ -393,7 +417,20 @@ class UsagePage extends ConsumerWidget {
                     }
                     if (n > 0) next[e.key] = cleanGrams(n);
                   }
-                  stock.correct(key, next);
+                  final purge = flush.isEmpty
+                      ? null
+                      : num.parse(flush.replaceAll(',', '.'));
+                  if (purge != null &&
+                      (!purge.isFinite ||
+                          purge < 0 ||
+                          purge > next.values.fold<num>(0, (a, b) => a + b))) {
+                    refresh(
+                      () => error =
+                          'Płukanie nie może przekraczać łącznego zużycia.',
+                    );
+                    return;
+                  }
+                  stock.correct(key, next, flush: purge, editFlush: true);
                   Navigator.pop(ctx);
                 } catch (_) {
                   refresh(

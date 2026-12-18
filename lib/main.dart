@@ -205,7 +205,10 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final m = ref.read(monitorProvider);
-    if (state == AppLifecycleState.resumed && m.selected != null && !m.demo) {
+    if (state != AppLifecycleState.resumed || m.demo) return;
+    final db = m.stock;
+    if (db != null) unawaited(ref.read(linkProvider(db)).wake());
+    if (m.selected != null) {
       if (!m.fresh) m.reconnect();
       m.sync();
     }
@@ -645,7 +648,7 @@ class _HomeState extends State<Home> {
                               ),
                             const Divider(),
                             gap(10),
-                            dim('Filament  •  1.3.0'),
+                            dim('Filament  •  1.4.0'),
                           ],
                         ),
                       ),
@@ -730,7 +733,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.3.0  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament 1.4.0  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),

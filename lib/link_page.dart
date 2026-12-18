@@ -16,9 +16,9 @@ class LocalLink extends ChangeNotifier {
   LanHost? host;
   LanPeer? peer;
   MergePreview? preview;
-  String? qr, code, address;
+  String? qr, code, address, preferred;
   List<String> interfaces = [];
-  bool busy = false, closed = false;
+  bool busy = false, closed = false, paused = false, offline = false;
   String status = 'Synchronizacja wyłączona';
   Timer? timer, expiry;
   Completer<bool>? decision;
@@ -29,16 +29,25 @@ class LocalLink extends ChangeNotifier {
   Future<void> run(Future<void> Function() action) async {
     if (busy || closed) return;
     busy = true;
+    offline = false;
     refresh();
     try {
       await action();
     } on LanFailure catch (e) {
+      offline = true;
       status = e.message;
     } on FormatException {
       status = 'Nieprawidłowy kod lub niezgodne dane.';
     } on SocketException {
-      status = 'Brak połączenia. Sprawdź domowe Wi-Fi i zaporę Windows.';
+      offline = true;
+      status = Platform.isWindows
+          ? 'Nie udało się uruchomić nasłuchu. Sprawdź adres i port $syncPort.'
+          : 'Praca lokalna • komputer niedostępny. Zmiany czekają na synchronizację.';
+    } on TimeoutException {
+      offline = true;
+      status = 'Praca lokalna • upłynął czas połączenia z PC.';
     } on HandshakeException {
+      offline = true;
       status = 'Nie potwierdzono tożsamości komputera. Sprawdź parowanie.';
     } catch (_) {
       status =
@@ -51,9 +60,10 @@ class LocalLink extends ChangeNotifier {
 
   Future<void> restore() => run(() async {
     if (Platform.isWindows) {
-      await adapters();
-      final ip = await storage.read(key: 'lan.ip');
-      if (ip != null && !closed) await start(ip);
+      preferred = await storage.read(key: 'lan.ip');
+      if (closed) return;
+      if (preferred != null) polling();
+      await checkNetwork();
     } else {
       final raw = await storage.read(key: 'lan.peer');
       if (raw != null && !closed) {
@@ -65,8 +75,13 @@ class LocalLink extends ChangeNotifier {
           v['pin'],
           token: v['token'],
         );
+        paused = stock.local('syncSettings')?['paused'] == true;
         polling();
-        await pull();
+        if (paused) {
+          status = 'Praca lokalna • synchronizacja wstrzymana';
+        } else {
+          await pull();
+        }
       }
     }
   });
@@ -76,9 +91,28 @@ class LocalLink extends ChangeNotifier {
         type: InternetAddressType.IPv4,
       ))
         for (final ip in n.addresses)
-          if (privateIp(ip.address)) ip.address,
+          if (syncAdapter(n.name, ip.address)) ip.address,
     ];
     if (!interfaces.contains(address)) address = interfaces.firstOrNull;
+  }
+
+  // Windows can log in before Wi-Fi or the selected VPN is available.
+  // Never pick a new adapter automatically, especially when the VPN is down.
+  Future<void> checkNetwork() async {
+    await adapters();
+    final ip = preferred;
+    if (closed || ip == null) return;
+    if (interfaces.contains(ip)) {
+      if (host == null) await start(ip);
+      return;
+    }
+    await host?.close();
+    host = null;
+    expiry?.cancel();
+    qr = null;
+    offline = true;
+    status =
+        'Czekam na $ip • ponawiam co 25 s. Jeśli adres się zmienił, wybierz nowy.';
   }
 
   Future<void> start(String ip) async {
@@ -119,6 +153,11 @@ class LocalLink extends ChangeNotifier {
         status = 'Sparowano. Sprawdź podgląd na telefonie.';
         refresh();
       },
+      contacted: () {
+        status =
+            'Kontakt z telefonem • ${DateFormat('HH:mm').format(DateTime.now())}';
+        refresh();
+      },
       received: () {
         status =
             'Zsynchronizowano o ${DateFormat('HH:mm').format(DateTime.now())}';
@@ -131,7 +170,9 @@ class LocalLink extends ChangeNotifier {
       return;
     }
     host = server;
-    await storage.write(key: 'lan.ip', value: ip);
+    if (preferred != ip) await storage.write(key: 'lan.ip', value: ip);
+    preferred = ip;
+    polling();
     status = saved == null ? 'Gotowy do parowania' : 'Oczekiwanie na telefon';
     if (saved == null) invite();
   }
@@ -148,9 +189,19 @@ class LocalLink extends ChangeNotifier {
 
   void polling() {
     timer?.cancel();
-    timer = Timer.periodic(const Duration(seconds: 25), (_) {
-      if (peer != null && preview == null && !busy) unawaited(run(pull));
-    });
+    timer = Timer.periodic(
+      const Duration(seconds: 25),
+      (_) => unawaited(wake()),
+    );
+  }
+
+  Future<void> wake() async {
+    if (closed || busy || paused || preview != null || decision != null) return;
+    if (peer != null) {
+      await run(pull);
+    } else if (preferred != null) {
+      await run(checkNetwork);
+    }
   }
 
   Future<void> scan() => run(() async {
@@ -173,9 +224,39 @@ class LocalLink extends ChangeNotifier {
     }
     await storage.write(key: 'lan.peer', value: jsonEncode(device.credentials));
     peer = device;
+    paused = false;
+    stock.remember('syncSettings', null);
     polling();
     await pull();
   });
+  Future<void> pause(bool value) => run(() async {
+    paused = value;
+    stock.remember('syncSettings', {'paused': value});
+    if (value) {
+      status = 'Praca lokalna • synchronizacja wstrzymana';
+    } else if (preview == null) {
+      await pull();
+    } else {
+      status = 'Sprawdź dane przed połączeniem';
+    }
+  });
+
+  Future<void> moveTo(String ip) => run(() async {
+    final other = peer!.atAddress(ip.trim());
+    // Require a successful TLS read using the original pin and token.
+    final plan = await other.inspect();
+    await storage.write(key: 'lan.peer', value: jsonEncode(other.credentials));
+    peer = other;
+    preview = plan;
+    if (plan != null && (plan.first || !plan.ready)) {
+      status = 'Sprawdź dane przed połączeniem';
+      return;
+    }
+    if (plan != null) await peer!.commit(plan);
+    preview = null;
+    status = 'Połączono • ${routeName(other.host)}';
+  });
+
   Future<void> pull() async {
     preview = null;
     final p = await peer!.inspect();
@@ -203,7 +284,9 @@ class LocalLink extends ChangeNotifier {
     preview = null;
     await host?.close();
     host = null;
+    preferred = null;
     peer = null;
+    paused = false;
     await storage.delete(key: 'lan.ip');
     if (forget) {
       await storage.delete(key: 'lan.key');
@@ -234,11 +317,18 @@ class LinkPage extends ConsumerWidget {
     if (row.containsKey('minimum')) {
       return '${v?.name ?? row['code']} • ${row['manual']} szt. • próg ${row['minimum']} g • ${row['pack']} g';
     }
+    if (row.containsKey('grosz')) {
+      final watts = number(row['watts']);
+      return '${pln(row['grosz'])}${watts == null ? '/kg' : '/kWh • $watts W'}';
+    }
+    if (row.containsKey('temperature') && row['start'] == null) {
+      return "${row['temperature']} °C • ${duration(number(row['minutes']))} • ${row['days'] ?? 0} dni";
+    }
     if (row.containsKey('temperature')) {
       return '${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.fromMillisecondsSinceEpoch(row['start']))} • ${row['temperature']} °C • ${row['minutes']} min ${row['note']}';
     }
     if (row.containsKey('used')) {
-      return '${row['title']} • ${debits(row).values.join(" g, ")} g';
+      return '${row['title']} • ${debits(row).values.join(" g, ")} g • płukanie ${row['flush'] ?? '—'} g';
     }
     if (row['uid'] != null && row['code'] == null && row['spool'] == null) {
       return 'Szpula #${stock.byUid[row['uid']]?.id ?? str(row['uid']).split('-').first}';
@@ -253,7 +343,10 @@ class LinkPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ref.watch(linkProvider(stock));
+    ref.watch(stockEvents(stock));
     final p = c.preview;
+    final waiting = c.peer?.waiting;
+    final lastSync = c.peer?.lastSync;
     return Scaffold(
       appBar: AppBar(title: const Text('Wspólny magazyn')),
       body: SafeArea(
@@ -265,10 +358,16 @@ class LinkPage extends ConsumerWidget {
               children: [
                 panel(
                   stack([
-                    badge(c.status, p == null ? lime : amber),
+                    badge(
+                      c.status,
+                      p == null && !c.offline && !c.paused ? lime : amber,
+                    ),
                     if (c.busy) const LinearProgressIndicator(),
                     dim(
-                      'Połącz telefon i komputer z tą samą prywatną siecią. Obie aplikacje muszą być uruchomione. Dane logowania Bambu pozostają na urządzeniu.',
+                      'Drukarka łączy się z Bambu Cloud. Telefon działa przez Wi-Fi i LTE także bez PC. Wymiana danych magazynu wymaga obu aplikacji uruchomionych jednocześnie.',
+                    ),
+                    dim(
+                      'W domu wybierz adres sieci lokalnej. Poza domem włącz Tailscale na obu urządzeniach w tej samej sieci i wybierz adres Tailscale komputera. Działa też przez domowe Wi-Fi.',
                     ),
                     if (c.code != null) ...[
                       heading('Porównaj numer na obu urządzeniach'),
@@ -297,18 +396,30 @@ class LinkPage extends ConsumerWidget {
                         ),
                     ],
                     if (Platform.isWindows) ...[
+                      dim(
+                        'Po zalogowaniu do Windows uruchom Filament lub zaznacz autostart w instalatorze. Poczekamy na wybraną sieć.',
+                      ),
                       if (c.host == null) ...[
-                        if (c.interfaces.isEmpty)
-                          TextButton(
-                            onPressed: c.busy ? null : () => c.run(c.adapters),
-                            child: const Text('Wyszukaj sieć Wi-Fi'),
-                          )
-                        else ...[
+                        TextButton(
+                          onPressed: c.busy
+                              ? null
+                              : () => c.run(c.checkNetwork),
+                          child: const Text('Odśwież adresy sieciowe'),
+                        ),
+                        if (c.interfaces.isNotEmpty) ...[
                           DropdownButtonFormField<String>(
+                            key: ValueKey(c.address),
+                            isExpanded: true,
                             initialValue: c.address,
                             items: [
                               for (final ip in c.interfaces)
-                                DropdownMenuItem(value: ip, child: Text(ip)),
+                                DropdownMenuItem(
+                                  value: ip,
+                                  child: Text(
+                                    '${routeName(ip)} • $ip',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                             ],
                             onChanged: (v) {
                               c.address = v;
@@ -322,11 +433,18 @@ class LinkPage extends ConsumerWidget {
                             onPressed: c.busy
                                 ? null
                                 : () => c.run(() => c.start(c.address!)),
-                            child: const Text('Włącz połączenie Wi-Fi'),
+                            child: const Text('Włącz synchronizację'),
                           ),
                         ],
+                        if (c.preferred != null)
+                          TextButton(
+                            onPressed: c.busy ? null : () => c.stop(),
+                            child: const Text('Wyłącz połączenie'),
+                          ),
                       ] else ...[
-                        dim('${c.address}  •  TCP $syncPort  •  TLS'),
+                        dim(
+                          '${routeName(c.address!)} • ${c.address}  •  TCP $syncPort  •  TLS',
+                        ),
                         if (c.qr != null) ...[
                           Center(
                             child: CustomPaint(
@@ -335,7 +453,7 @@ class LinkPage extends ConsumerWidget {
                             ),
                           ),
                           dim(
-                            'Kod jest jednorazowy i ważny przez 3 minuty. Otwórz Magazyn → Wi-Fi na telefonie. Nie udostępniaj kodu.',
+                            'Kod jest jednorazowy i ważny przez 3 minuty. Otwórz Magazyn → Wspólny magazyn na telefonie. Nie udostępniaj kodu.',
                           ),
                         ] else if (c.code == null && c.host?.token == null)
                           FilledButton(
@@ -355,21 +473,97 @@ class LinkPage extends ConsumerWidget {
                           label: const Text('Skanuj kod z Windows'),
                         )
                       else ...[
-                        dim('Komputer ${c.peer!.host}  •  TLS'),
-                        OutlinedButton(
-                          onPressed: c.busy ? null : () => c.run(c.pull),
-                          child: const Text('Odśwież synchronizację'),
+                        dim(
+                          '${routeName(c.peer!.host)} • ${c.peer!.host}  •  TLS',
                         ),
+                        if (lastSync != null)
+                          dim(
+                            'Ostatnia synchronizacja • ${DateFormat('dd.MM.yyyy HH:mm').format(lastSync)}',
+                          ),
+                        if (waiting != null)
+                          txt(
+                            'Lokalne zapisy do synchronizacji • $waiting',
+                            14,
+                            waiting > 0 ? amber : lime,
+                          ),
+                        dim(
+                          'Gdy PC jest wyłączony, zmiany pozostają w telefonie. Po uruchomieniu Filament na PC połączymy je automatycznie. Sprzeczne zmiany sprawdzisz tutaj.',
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Synchronizuj z komputerem'),
+                          subtitle: const Text(
+                            'Co 25 s, gdy oba urządzenia są dostępne.',
+                          ),
+                          value: !c.paused,
+                          onChanged: c.busy ? null : (v) => c.pause(!v),
+                        ),
+                        if (!c.paused) ...[
+                          if (p == null)
+                            TextButton(
+                              onPressed: c.busy
+                                  ? null
+                                  : () async {
+                                      var address = c.peer!.host;
+                                      final next = await showDialog<String>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: const Text(
+                                            'Zmień adres tego samego PC',
+                                          ),
+                                          scrollable: true,
+                                          content: stack([
+                                            dim(
+                                              'Na PC najpierw zmień adres nasłuchu. Wpisz jego lokalny adres IPv4 albo adres Tailscale. Sprawdzimy zapisany certyfikat.',
+                                            ),
+                                            TextFormField(
+                                              initialValue: address,
+                                              keyboardType:
+                                                  TextInputType.numberWithOptions(
+                                                    decimal: true,
+                                                  ),
+                                              onChanged: (v) => address = v,
+                                            ),
+                                          ]),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              child: const Text('Anuluj'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx, address),
+                                              child: const Text('Połącz'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (next != null && !c.closed) {
+                                        await c.moveTo(next);
+                                      }
+                                    },
+                              child: const Text(
+                                'Zmień adres PC • Wi-Fi / Tailscale',
+                              ),
+                            ),
+                          OutlinedButton(
+                            onPressed: c.busy ? null : () => c.run(c.pull),
+                            child: const Text('Odśwież synchronizację'),
+                          ),
+                        ],
                       ],
                     ],
-                    if (c.peer != null || c.host?.token != null)
+                    if (c.peer != null ||
+                        c.host?.token != null ||
+                        c.preferred != null && c.host == null)
                       TextButton(
                         onPressed: c.busy ? null : () => c.stop(forget: true),
                         child: const Text('Usuń parowanie na tym urządzeniu'),
                       ),
                   ]),
                 ),
-                if (p != null) ...[
+                if (p != null && !c.paused) ...[
                   gap(),
                   heading('Podgląd scalania'),
                   dim(

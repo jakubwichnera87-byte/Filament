@@ -39,6 +39,17 @@ static LRESULT CALLBACK windowProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
+  // Autostart and manual launch can overlap. Keep one writer per session.
+  HANDLE instanceLock = CreateMutexW(nullptr, FALSE, L"Local\\pl.nitka.Filament");
+  if (instanceLock && GetLastError() == ERROR_ALREADY_EXISTS) {
+    CloseHandle(instanceLock);
+    if (HWND window = FindWindowW(nullptr, L"Filament")) {
+      if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+      SetForegroundWindow(window);
+    }
+    return 0;
+  }
+
   CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
   WNDCLASSW cls{};
   cls.hInstance=instance;

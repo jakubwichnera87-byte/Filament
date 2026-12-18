@@ -153,7 +153,8 @@ class _PreferencesState extends State<PreferencesPanel> {
         ),
         for (final e in {
           ...alertNames,
-          if (Platform.isAndroid) 'background': 'Monitoruj wydruk w tle',
+          if (Platform.isAndroid)
+            'background': 'Stałe powiadomienie i praca w tle',
         }.entries)
           SwitchListTile(
             dense: true,
@@ -199,9 +200,25 @@ class _PreferencesState extends State<PreferencesPanel> {
         if (warning.isNotEmpty) notice(warning),
         if (Platform.isAndroid)
           dim(
-            'Widżety „Wydruk” i „Szpula” dodasz z ekranu głównego. Monitorowanie w tle działa podczas druku po zminimalizowaniu aplikacji. Android może je ograniczyć.',
+            'Widżety „Wydruk” i „Szpula” dodasz z ekranu głównego. Rozwiń powiadomienie podczas druku, aby zobaczyć warstwę, czas, zmianę koloru i stan szpuli. Monitorowanie działa też po zminimalizowaniu aplikacji. Android może je ograniczyć.',
           ),
         const Divider(),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.bar_chart_rounded),
+          label: const Text('Statystyki magazynu'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Statystyki magazynu')),
+                body: ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [Statistics.local(db)],
+                ),
+              ),
+            ),
+          ),
+        ),
         heading('Koszt wydruku'),
         dim(
           'Cenę PLN/kg wpisz w Magazyn → Zmień masę. Koszt energii szacujemy z czasu pracy i średniej mocy.',

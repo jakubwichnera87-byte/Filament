@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:win32/win32.dart';
 
 import 'inventory.dart';
+import 'gcode.dart';
 import 'model.dart';
 import 'monitor.dart';
 
@@ -17,6 +18,30 @@ const alertNames = {
   'dry': 'Przypomnienia o suszeniu',
 };
 typedef Alert = ({String title, String body});
+
+// A bounded raster keeps RemoteViews small even for 50,000 tool changes.
+// Its progress coordinate is the same time/layer axis used by the dashboard.
+String widgetStrip(ColorTimeline plan, PrinterState p, Mapping mapping) {
+  if (plan.parts.isEmpty || mapping.conflict) return '';
+  const width = 400;
+  var index = 0, any = false;
+  final result = StringBuffer();
+  for (int x = 0; x < width; x++) {
+    while (index + 1 < plan.parts.length &&
+        plan.parts[index + 1].start <= (x + .5) / width) {
+      index++;
+    }
+    final part = plan.parts[index], slot = mapping.slots[part.tool];
+    final c = [
+      if (slot != null) p.slot(slot).color,
+      mapping.colors[part.tool],
+      part.color,
+    ].map(hex).firstWhere((s) => s.isNotEmpty, orElse: () => '');
+    if (c.isNotEmpty) any = true;
+    result.write(c.isEmpty ? '516065' : c);
+  }
+  return any ? result.toString() : '';
+}
 
 /// A local, opt-in policy. No printer credentials, task IDs or device tokens
 /// are needed by the home screen or shared with the other installation.
@@ -132,14 +157,34 @@ class AlertTracker {
     if (printer == null || m.demo) return const {};
     final result = {
       'status': m.fresh ? p.status : 'Brak bieżących danych',
-      'progress': p.percent?.toString() ?? '',
+      'progress': m.fresh ? p.percent?.toString() ?? '' : '',
       'time': m.last?.millisecondsSinceEpoch.toString() ?? '',
-      'eta': duration(p.remaining),
+      'eta': m.fresh ? duration(p.remaining) : '—',
       'active': p.printing ? '1' : '0',
       'background': db.local('alerts')?['background'] == true ? '1' : '0',
     };
     if (!p.printing || !m.fresh) return result;
     final mapping = Mapping(p, m.job);
+    if (p.layer != null) result['layer'] = '${p.layer} / ${p.total ?? '—'}';
+    if (p.state == 'RUNNING' &&
+        p.remaining != null &&
+        p.remaining! >= 0 &&
+        m.last != null) {
+      final finish = m.last!.add(Duration(minutes: p.remaining!));
+      result['finish'] =
+          '${finish.hour.toString().padLeft(2, '0')}:${finish.minute.toString().padLeft(2, '0')}';
+    }
+    if (t != null && t.parts.isNotEmpty) {
+      result['strip'] = widgetStrip(t, p, mapping);
+      if (t.timed ? p.percent != null : p.layer != null) {
+        final pos = t.timed
+            ? t.position(p)
+            : t
+                  .position(p)
+                  .clamp(t.parts[t.current(p, mapping)].start.clamp(0, 1), 1);
+        result['position'] = (pos.clamp(0, 1) * 1000).round().toString();
+      }
+    }
     final next = t?.nextSwitch(p, mapping);
     if (t != null && next != null) {
       final tool = t.parts[next].tool, slot = mapping.slots[tool];
@@ -176,7 +221,11 @@ class AlertTracker {
     final messages = collect(m, db, DateTime.now());
     if (Platform.isAndroid) {
       final data = snapshot(m, db);
-      final key = data.toString();
+      // A raw timestamp alone should not rebuild a widget on every MQTT frame.
+      final key = {
+        ...data,
+        'time': (int.tryParse(data['time'] ?? '') ?? 0) ~/ 60000,
+      }.toString();
       if (previousWidget != key) {
         try {
           await alertsChannel.invokeMethod<void>('widget', data);

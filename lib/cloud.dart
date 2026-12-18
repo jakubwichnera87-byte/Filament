@@ -57,7 +57,7 @@ class BambuCloudService {
               receiveTimeout: const Duration(seconds: 20),
               followRedirects: false,
               headers: {
-                'User-Agent': 'Filament/1.3.0',
+                'User-Agent': 'Filament/1.4.0',
                 'Accept': 'application/json',
                 'X-BBL-Client-Name': 'Filament',
                 'X-BBL-Client-Version': '01.00.00.00',

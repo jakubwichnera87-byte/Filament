@@ -1,14 +1,49 @@
-# Filament 1.3
+# Filament 1.4
 
 Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz prowadzenia magazynu filamentów. Android i Windows łączą się z Bambu Cloud niezależnie. Projekt nie jest powiązany z producentem ani z Bambuddy.
 
-[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Wydania testowe](https://github.com/jakubwichnera87-byte/Filament/releases) · [Poprzednie wydanie 1.1.0](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.1.0)
+[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Pobierz Filament 1.4.0](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.4.0) · [Wszystkie wydania](https://github.com/jakubwichnera87-byte/Filament/releases)
 
 ![Filament na Windows z przykładowym wydrukiem wielokolorowym](docs/windows.png)
 
 [Podgląd na Androidzie](docs/android.png) · [Kod aplikacji](lib) · [Testy](test)
 
-## Filament 1.3.0 • wydanie testowe
+## Filament 1.4.0
+
+Zaktualizuj aplikację na obu urządzeniach bez usuwania danych. Do monitorowania drukarki wystarczy telefon z internetem. Do synchronizacji magazynu uruchom obie aplikacje i połącz je w sieci lokalnej albo przez Tailscale.
+
+### Co się dzieje, gdy komputer jest wyłączony
+
+1. **Telefon zapisuje zmiany lokalnie** w bazie SQLite, także po utracie połączenia z komputerem. Możesz rozliczać wydruki, aktualizować masy, zapisywać suszenie i dodawać zakupy. Po zamknięciu i ponownym otwarciu aplikacji dane nadal są na telefonie. W **Magazyn → Wspólny magazyn** sprawdzisz czas ostatniej synchronizacji i liczbę lokalnych zapisów od ostatniego potwierdzenia. Kilka edycji tej samej szpuli może dać kilka zapisów.
+2. **Po włączeniu PC** zaloguj się do Windows i uruchom Filament. Możesz zaznaczyć **Autostart po zalogowaniu do Windows** w instalatorze. Domyślnie opcja jest wyłączona. Okno można zminimalizować. Filament czeka na zapamiętany adres sieciowy, nawet jeśli Wi-Fi lub Tailscale wystartuje później. Sprawdza go co 25 sekund.
+3. **Android ponawia połączenie** przy uruchomieniu, po powrocie do aplikacji i co 25 sekund podczas jej działania. Gdy system uśpił aplikację, otwórz ją na telefonie. Połączenie działa również bez logowania do Bambu. Opcja **Synchronizuj z komputerem** pozwala je wstrzymać bez usuwania parowania.
+4. **Przywrócenie połączenia** uruchamia porównanie obu magazynów z ich ostatnim wspólnym stanem. Zgodne zmiany łączą się automatycznie. Jeśli oba urządzenia widziały ten sam wydruk, jego identyfikator i numer drukarki pozwalają rozliczyć go jeden raz. Jeśli przed wydrukiem było 700 g, a oba urządzenia zapisały zużycie 50 g, po scaleniu zostanie 650 g. Dwa różne wydruki po 50 g pozostawią 600 g.
+5. **Konflikty rozstrzygasz na telefonie.** Gdy na jednym urządzeniu ręcznie wpiszesz 580 g, a na drugim 603 g, wejdź w **Wspólny magazyn**, wybierz poprawny stan i zatwierdź scalenie. Jeżeli sieć zniknie po zapisie na komputerze, aplikacja sprawdzi potwierdzenie poprzedniej operacji przy kolejnej próbie. Nie usuwaj parowania ani danych aplikacji w celu ponowienia synchronizacji.
+
+### Wi-Fi, LTE i Tailscale
+
+| Połączenie telefonu | Monitorowanie A1 mini | Wymiana danych magazynu z PC |
+| --- | --- | --- |
+| Domowe Wi-Fi z internetem | Bambu Cloud bezpośrednio | Tak, w jednej sieci lokalnej. PC może być podłączony kablem |
+| LTE lub obce Wi-Fi bez VPN | Bambu Cloud bezpośrednio | Zmiany czekają na powrót do wspólnej sieci |
+| LTE lub Wi-Fi z Tailscale | Bambu Cloud bezpośrednio | Tak, przez adres Tailscale PC, gdy oba urządzenia są w tej samej sieci Tailscale |
+| Domowe Wi-Fi bez internetu | Brak nowych raportów z chmury | Możliwa synchronizacja po lokalnym adresie PC |
+| PC wyłączony, uśpiony lub Filament na PC zamknięty | Działa na telefonie z internetem | Zapis lokalny do następnego połączenia |
+
+Do pracy poza domem zainstaluj Tailscale na obu urządzeniach i połącz je z tą samą prywatną siecią. W Filament wybierz adres IPv4 interfejsu Tailscale na Windows. Tego połączenia można używać również w domu. Tailscale zapewnia łączność między urządzeniami. Kopie magazynu pozostają na telefonie i komputerze. Połączenie wymaga, aby zapora i reguły Tailscale dopuszczały ruch z telefonu na TCP 45489. Nie otwieraj tego portu na publicznym adresie routera.
+
+### Statystyki zużycia
+
+W **Statystykach** wybierz dzień, miesiąc albo rok. Dotknij słupka, by zobaczyć zużycie w wybranej godzinie, dniu lub miesiącu. Bez logowania otwórz **Magazyn → dzwonek → Statystyki magazynu**.
+
+| Miesięczne zużycie | Roczne zużycie | Ranking kolorów |
+| --- | --- | --- |
+| ![Wykres dzienny wybranego miesiąca](docs/usage.png) | ![Miesiące wybranego roku](docs/annual.png) | ![Najczęściej używane kolory](docs/ranking.png) |
+
+- **Płukanie dyszy** to pomarańczowa część całkowitej masy. Aplikacja używa danych o płukaniu z pliku lub szacuje masę na podstawie oznaczonych bloków FLUSH albo PURGE po zmianie narzędzia. Pomija wstępne napełnianie i uwzględnia cofnięcia. Brak danych oznacza nieznaną masę. W rozliczeniu możesz podać **W tym płukanie dyszy (g)**. Przykładowo 90 g łącznie i 8 g płukania zmniejszą zapas o 90 g.
+- **Koszt nieudanych wydruków** uwzględnia zatwierdzone zużycie i dostępne ceny oraz szacowaną energię, gdy znamy czas, moc i taryfę. Po przerwaniu wydruku w **Historia → Rozliczenia szpul → Sprawdź zużycie** podaj faktycznie zużyte gramy. Zestawienie wskazuje brakujące dane i rozliczenia oczekujące.
+- **Ranking kolorów** można sortować według liczby użyć lub gramów. Identyczne próbki koloru są grupowane. Każdy kolor liczy się raz na wydruk lub archiwalny wpis zużycia.
+- **Archiwum SpoolPilot** uzupełnia okres przed pierwszym rozliczanym zadaniem Filament. Wykresy i prognoza zakupów korzystają z datowanych wpisów zużycia powiązanych ze szpulami, a koszty strat mogą obejmować zapisane kwoty przerwanych zadań z archiwum.
 
 ### Aktywna szpula i następna zmiana
 
@@ -22,9 +57,11 @@ Na **Pulpicie**, tuż pod paskiem postępu, zobaczysz bieżący slot, numer, kol
 
 W **Ustawieniach** lub po dotknięciu dzwonka w **Magazynie** włącz wybrane powiadomienia osobno na każdym urządzeniu. Android 13 i nowszy poprosi o zgodę. Dostępne są powiadomienia o zbliżającej się zmianie koloru (do 5 min przed zmianą), przełączeniu slotu, przewidywanym braku materiału w przypisanej szpuli, zakończeniu lub przerwaniu obserwowanego zadania i terminie kolejnego suszenia. W demo powiadomienia są wyłączone.
 
-Na Androidzie przytrzymaj puste miejsce na ekranie głównym i wybierz **Widżety → Filament**. Dodaj **Wydruk** z postępem, pozostałym czasem i kolejną zmianą oraz **Szpulę** z aktualnym zapasem i prognozą. Dotknięcie widżetu otwiera aplikację. Widżety pokazują ostatni raport wraz z jego datą i godziną. Po zatrzymaniu aplikacji pozostanie ostatni zapis.
+Na Androidzie przytrzymaj puste miejsce na ekranie głównym i wybierz **Widżety → Filament**. Dodaj **Wydruk** z postępem, pozostałym czasem i kolejną zmianą koloru oraz **Szpulę** z aktualnym zapasem i prognozą. Po pobraniu planu z G-code widżet Wydruk pokazuje kolorowy pasek zmian ze znacznikiem postępu. Dotknięcie widżetu otwiera aplikację. Widżety pokazują ostatni raport wraz z jego datą i godziną. Po zatrzymaniu aplikacji pozostanie ostatni zapis.
 
-Jeżeli chcesz zminimalizować aplikację w trakcie wydruku, włącz **Monitoruj wydruk w tle** i otwórz Filament podczas drukowania. Usługa Androida wyświetla stałe powiadomienie. Widżety i alerty zależą od działającego procesu i połączenia z drukarką. Zamknięcie aplikacji, ograniczenia baterii oraz limity Androida dla usług synchronizacji danych mogą przerwać aktualizacje. Na Androidzie 15 i nowszym limit działania takiej usługi w tle wynosi łącznie 6 godzin w ciągu 24 godzin. System Windows wymaga uruchomionej aplikacji i włączonych powiadomień.
+Na Androidzie włącz **Ustawienia → Stałe powiadomienie i praca w tle** i otwórz Filament podczas drukowania. Rozwiń belkę powiadomień. Karta pokazuje postęp, czas do końca i kolejną zmianę. Po rozwinięciu karty zobaczysz też warstwę, przewidywaną godzinę końca, aktywną szpulę, szacowaną masę teraz i po wydruku oraz godzinę ostatniego raportu. Dostępność szczegółów zależy od danych drukarki, przypisań i planu. Dotknięcie karty otwiera aplikację.
+
+Widżety i alerty zależą od działającego procesu i połączenia z drukarką. Zamknięcie aplikacji, ograniczenia baterii oraz limity Androida dla usług synchronizacji danych mogą przerwać aktualizacje. Na Androidzie 15 i nowszym limit działania takiej usługi w tle wynosi łącznie 6 godzin w ciągu 24 godzin. System Windows wymaga uruchomionej aplikacji i włączonych powiadomień.
 
 ### Suszenie, koszty i plan zakupów
 
@@ -32,7 +69,7 @@ Jeżeli chcesz zminimalizować aplikację w trakcie wydruku, włącz **Monitoruj
 2. **Magazyn → Szpule → Zmień masę** zawiera opcjonalną cenę w PLN/kg dla całego wariantu. W **Ustawieniach → Koszt energii** podaj średnią moc w W oraz taryfę w PLN/kWh. Pulpit szacuje koszt planowanej płyty. **Historia → Rozliczenia szpul** pokazuje koszt rozliczonego materiału i szacowany koszt energii, jeśli znamy czas, moc i taryfę. Ceny znane w chwili rozliczenia są zapisywane. Przy braku ceny aplikacja może później użyć aktualnej stawki. Koszt nie obejmuje robocizny ani amortyzacji.
 3. Na dole **Magazyn → Zakupy** znajdziesz prognozę na 30 dni. Dla każdego wariantu aplikacja zakłada takie samo zużycie jak w ostatnich 30 dniach, odejmuje gramy w magazynie i opakowania na liście, a brak zaokrągla w górę do pełnych opakowań. Do listy dodajesz je ręcznie. Przed początkiem historii Filament prognoza może użyć datowanych wpisów zużycia z importu SpoolPilot powiązanych ze szpulami. Krótka historia może zaniżać prognozę.
 
-Aktualizacja z 1.1 lub 1.2 zachowuje bazę. Przed synchronizacją uaktualnij obie aplikacje do 1.3, aby obie rozumiały profile, pomiary, ceny i taryfę. Ustawienia powiadomień pozostają na urządzeniu.
+Aktualizacja z wersji 1.1–1.3 zachowuje bazę. Przed synchronizacją uaktualnij obie instalacje do 1.4.0. Ustawienia powiadomień pozostają na urządzeniu.
 
 ### Przypisanie szpul i prognoza
 
@@ -48,14 +85,14 @@ Aktualizacja z 1.1 lub 1.2 zachowuje bazę. Przed synchronizacją uaktualnij obi
 
 ### Wspólny magazyn na Windows i Androidzie
 
-1. Uruchom obie aplikacje w tej samej zaufanej sieci domowej. Możesz użyć **Otwórz magazyn bez logowania**. W **Magazynie** wybierz ikonę dwóch strzałek obok **Import**. Tryb demonstracyjny ma oddzielną bazę.
-2. Na Windows wybierz prywatny adres IPv4 komputera i **Włącz połączenie Wi-Fi**. Jeśli zapora pyta o dostęp, ogranicz go do sieci prywatnej. Komputer nasłuchuje na wybranym adresie i porcie TCP 45489. Nie przekierowuj portu na routerze.
+1. Uruchom obie aplikacje w tej samej zaufanej sieci domowej lub sieci Tailscale. Możesz użyć **Otwórz magazyn bez logowania**. W **Magazynie** wybierz ikonę dwóch strzałek obok **Import**. Tryb demonstracyjny ma oddzielną bazę.
+2. Na Windows wybierz prywatny adres IPv4 komputera lub jego adres Tailscale i **Włącz synchronizację**. Jeśli zapora pyta o dostęp, ogranicz go do sieci prywatnej. Komputer nasłuchuje na wybranym adresie i porcie TCP 45489. Nie przekierowuj portu na routerze.
 3. Na telefonie wybierz **Skanuj kod z Windows** i zezwól na dostęp do aparatu. Kod QR jest jednorazowy i ważny przez trzy minuty. Porównaj sześć cyfr na obu ekranach. Tylko przy zgodności wybierz na komputerze **Zezwól**. Telefon sprawdza certyfikat TLS komputera według odcisku z QR. Zachowaj kod dla siebie.
 4. Na telefonie sprawdź podgląd. Program rozpoznaje wspólne identyfikatory oraz wpisy z tej samej kopii SpoolPilot. Przy różnicach wybierz **Telefon** lub **PC**. Dla dwóch odrębnych szpul o tym samym kolorze użyj **Zachowaj oba**. Po rozstrzygnięciu różnic wybierz **Zatwierdź scalenie**. Przed pierwszym scaleniem każda aplikacja zapisze własną kopię. Aby ją przywrócić, odłącz urządzenia i przejdź do **Kopie sprzed połączenia**. Przywrócenie zastąpi bieżący magazyn danego urządzenia.
 5. Telefon sprawdza zmiany co 25 sekund, kiedy aplikacja może działać. Można też wybrać **Odśwież synchronizację**. Do wymiany zmian oba urządzenia muszą czasami pracować jednocześnie. W pozostałym czasie każde zapisuje dane lokalnie. Późniejsze konflikty wymagają rozstrzygnięcia na telefonie. Jeżeli dane zmienią się w trakcie zatwierdzania, odśwież podgląd.
-6. Windows pamięta wybrany adres. Po zmianie adresu w routerze wybierz aktualny adres i sparuj telefon ponownie. **Wyłącz połączenie** zatrzymuje nasłuch. **Usuń parowanie na tym urządzeniu** usuwa lokalne powiązanie. W razie utraty telefonu usuń powiązanie na Windows.
+6. Windows pamięta wybrany adres. Po zmianie adresu w routerze lub przejściu na Tailscale użyj **Wyłącz połączenie**, następnie **Odśwież adresy sieciowe** i **Włącz synchronizację** z wybranym adresem. Na telefonie wybierz **Zmień adres PC • Wi-Fi / Tailscale** i wpisz nowy adres tego samego komputera. Telefon sprawdzi zapisany certyfikat i zachowa wspólny stan bez ponownego parowania. **Usuń parowanie na tym urządzeniu** usuwa lokalne powiązanie. W razie utraty telefonu usuń powiązanie na Windows.
 
-Synchronizacja obejmuje szpule, przypisania, rozliczenia, suszenie, zakupy, progi, dodatkowe warianty i zaimportowane archiwum. Nazwy wydruków i notatki mogą zawierać prywatne informacje. Dane logowania Bambu, tokeny chmury i pliki G-code pozostają poza synchronizacją magazynu. Każde urządzenie ma własną sesję Bambu. Do samej synchronizacji nie jest potrzebne kolejne konto ani usługa internetowa.
+Synchronizacja obejmuje szpule, przypisania, rozliczenia z płukaniem, ceny, taryfę, suszenie, profile, pomiary wilgotności, zakupy, progi, dodatkowe warianty i zaimportowane archiwum. Nazwy wydruków i notatki mogą zawierać prywatne informacje. Dane logowania Bambu, tokeny chmury i pliki G-code pozostają poza synchronizacją magazynu. Każde urządzenie ma własną sesję Bambu. Do synchronizacji w sieci lokalnej nie jest potrzebne kolejne konto ani usługa internetowa.
 
 ## Import kopii SpoolPilot
 
@@ -97,7 +134,7 @@ Magazyn i archiwum są przechowywane lokalnie w niezaszyfrowanej bazie magazyn.d
 - Plan kolorów wymaga dostępnego w chmurze pociętego pliku. Filament sprawdza adres z MQTT oraz profil dopasowany do urządzenia i zadania. Przy wielu płytach potrzebny jest właściwy numer. Niedostępny, wygasły lub niejednoznaczny plik powoduje ponowienie próby. Podgląd telemetrii działa niezależnie. Nie ma ręcznego importu.
 - Maksymalny rozmiar pobieranego pliku wynosi 256 MiB, a rozpakowanego G-code 512 MiB. Tymczasowe pliki są usuwane po analizie. W pamięci lokalnej pozostaje wyliczony plan.
 - Oś czasu powstaje przez interpolację między znacznikami M73. Pozycja, numer zmiany i czas do przełączenia są szacunkami. Pauzy, kalibracja, zmiana prędkości i rozdzielczość raportów mają wpływ na dokładność. Bez znaczników czasu używana jest oś warstw. A1–A4 oznaczają fizyczne sloty, T0–T3 oznaczają narzędzia projektu, gdy nie ustalono mapowania.
-- Statystyki obejmują wczytaną historię zakończonych i przerwanych zadań z chmury. Starsze strony można pobrać w Historii. Projektowa masa całej płyty może zawyżać faktyczne zużycie przy przerwaniu wydruku. Miniatury zależą od dostępności adresu w chmurze.
+- Część statystyk Bambu obejmuje wczytaną historię zakończonych i przerwanych zadań z chmury. Wykresy zużycia magazynu opierają się na rozliczeniach i imporcie. Starsze strony można pobrać w Historii. Projektowa masa całej płyty może zawyżać faktyczne zużycie przy przerwaniu wydruku. Miniatury zależą od dostępności adresu w chmurze.
 - Hasło służy wyłącznie do uwierzytelnienia w Bambu. Token, e-mail i wybór drukarki zapisuje flutter_secure_storage. Historia i wyniki analizy są w lokalnej bazie SQLite, bez szyfrowania bazy. Przed oddaniem urządzenia lub odinstalowaniem aplikacji użyj funkcji wylogowania i usunięcia historii.
 
 ## Kompilacja ze źródeł
@@ -131,7 +168,7 @@ Pakiet EXE dostarczony razem z tym wydaniem powstał w środowisku Linux z użyc
 
 ## Stan testów
 
-Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowienie synchronizacji, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Instalator Windows i aktualizację bazy z wersji 1.1 sprawdzono w Wine. Systemowe powiadomienia i widżety wymagają jeszcze weryfikacji na urządzeniach. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
+Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowne otwarcie obu baz po przerwaniu zapisu, ponowienie synchronizacji, oczekiwanie na interfejs VPN, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Instalator Windows i aktualizację bazy z wcześniejszych wersji sprawdzono w Wine. Testy połączeń TLS używają lokalnego serwera. Połączenia przez rzeczywiste LTE i Tailscale wymagają sprawdzenia na obu urządzeniach. Systemowe powiadomienia i widżety wymagają jeszcze weryfikacji na urządzeniach. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
 
 ## Test z drukarką
 
