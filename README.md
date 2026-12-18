@@ -1,8 +1,8 @@
-# Filament 1.4
+# Filament 1.4.1
 
 Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz prowadzenia magazynu filamentów. Android i Windows łączą się z Bambu Cloud niezależnie. Projekt nie jest powiązany z producentem ani z Bambuddy.
 
-[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Pobierz Filament 1.4.0](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.4.0) · [Wszystkie wydania](https://github.com/jakubwichnera87-byte/Filament/releases)
+[![Testy Filament](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml/badge.svg)](https://github.com/jakubwichnera87-byte/Filament/actions/workflows/flutter.yml) · [Pobierz Filament 1.4.1](https://github.com/jakubwichnera87-byte/Filament/releases/tag/v1.4.1) · [Wszystkie wydania](https://github.com/jakubwichnera87-byte/Filament/releases)
 
 ![Filament na Windows z przykładowym wydrukiem wielokolorowym](docs/windows.png)
 
