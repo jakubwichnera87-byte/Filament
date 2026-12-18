@@ -187,6 +187,8 @@ class PrinterState {
         (!printing &&
             ['PREPARE', 'RUNNING', 'PAUSE'].contains(next) &&
             state.isNotEmpty)) {
+      // Do not attribute the previous print's last slot to a new task.
+      active = target = null;
       fields.removeWhere(
         (k, v) => ![
           'gcode_state',

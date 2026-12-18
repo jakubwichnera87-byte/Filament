@@ -232,6 +232,24 @@ class _StockPageState extends ConsumerState<StockPage> {
                         else if (data.hasValue) ...[
                           if (wide) ...[badge('Na urządzeniu'), gap()],
                           IconButton(
+                            tooltip: 'Powiadomienia i energia',
+                            icon: const Icon(Icons.notifications_outlined),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => Scaffold(
+                                  appBar: AppBar(
+                                    title: const Text('Opcje magazynu'),
+                                  ),
+                                  body: ListView(
+                                    padding: const EdgeInsets.all(14),
+                                    children: [PreferencesPanel(stock)],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
                             tooltip: 'Wi-Fi • Wspólny magazyn',
                             color: waiting ? amber : lime,
                             onPressed: () => Navigator.push(
@@ -548,6 +566,10 @@ class _StockPageState extends ConsumerState<StockPage> {
             dim(
               'Razem ${b.grams} g  •  Próg ${b.minimum} g${last == null ? '' : '  •  Suszenie ${DateFormat('dd.MM.yyyy').format(last.start)}'}',
             ),
+            if (stock.price(s.code) case final int price)
+              dim(
+                '${pln(price)} / kg  •  Pozostało ${pln((price * s.grams / 1000).round())}',
+              ),
             Wrap(
               spacing: 8,
               children: [
@@ -743,11 +765,21 @@ class _StockPageState extends ConsumerState<StockPage> {
               children: [
                 badge('${d.temperature} °C', amber),
                 badge(duration(d.minutes)),
+                if (stock.climates[d.uid]?['before'] case final int rh)
+                  badge('Przed $rh% RH'),
+                if (stock.climates[d.uid]?['after'] case final int rh)
+                  badge('Po $rh% RH'),
               ],
             ),
             txt(
               'Początek  ${DateFormat('dd.MM.yyyy   HH:mm').format(d.start)}',
             ),
+            if (stock.reminder(d) case final DateTime due)
+              txt(
+                '${due.isAfter(DateTime.now()) ? 'Przypomnienie' : 'Sprawdź suszenie'} • ${DateFormat('dd.MM.yyyy HH:mm').format(due)}',
+                13,
+                due.isAfter(DateTime.now()) ? muted : amber,
+              ),
             if (d.note.isNotEmpty) dim(d.note),
             Wrap(
               children: [
@@ -882,6 +914,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         ),
       );
     }
+    rows.add(() => ShoppingProjection(stock));
   }
 }
 

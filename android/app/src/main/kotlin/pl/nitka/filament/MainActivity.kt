@@ -9,10 +9,38 @@ import java.io.ByteArrayOutputStream
 import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : FlutterActivity() {
+    private var alertPermission: MethodChannel.Result? = null
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code,permissions,results)
+        if(code == 8215){
+            alertPermission?.success(notificationsEnabled(this))
+            alertPermission = null
+        }
+    }
     private var pending: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "filament/alerts")
+            .setMethodCallHandler { call,result ->
+                when(call.method) {
+                    "permission" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsEnabled(this) && alertPermission == null) {
+                            alertPermission = result
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8215)
+                        } else result.success(notificationsEnabled(this))
+                    }
+                    "notify" -> {
+                        sendAlert(this,call.argument<String>("title").orEmpty(),call.argument<String>("body").orEmpty())
+                        result.success(null)
+                    }
+                    "widget" -> {
+                        updateWidgets(this,call.arguments<Map<String,String>>() ?: emptyMap())
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "filament/backup")
             .setMethodCallHandler { call, result ->
                 when {

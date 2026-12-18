@@ -11,6 +11,7 @@ import 'package:sqlite3/sqlite3.dart';
 part 'spoolpilot.dart';
 part 'consumption.dart';
 part 'merge.dart';
+part 'planning.dart';
 
 num cleanGrams(num n) {
   final rounded = (n * 1000).round();
@@ -127,11 +128,13 @@ class Spool {
 }
 
 class Drying {
+  final String uid;
   final int id, spool, temperature, minutes;
   final DateTime start;
   final String note;
   Drying._(Row row)
-    : id = row['id'],
+    : uid = row['uid'],
+      id = row['id'],
       spool = row['spool'],
       temperature = row['temperature'],
       minutes = row['minutes'],
@@ -166,7 +169,7 @@ class Inventory {
   int revision = 0;
   late Map<String, Spool> byUid;
   late Map<String, Json> bindings, bills, tags;
-  late Map<String, Json> watching;
+  late Map<String, Json> watching, profiles, climates, rates;
 
   final Map<String, Variant> catalog;
   late Map<int, Spool> spools, archived, allSpools;
@@ -256,6 +259,9 @@ class Inventory {
     tags = _records('tag');
     bills = _records('bill');
     watching = _records('observed');
+    profiles = _records('profile');
+    climates = _records('climate');
+    rates = _records('rate');
     spools = {
       for (final s in allSpools.values)
         if (!s.archived) s.id: s,
@@ -339,7 +345,12 @@ class Inventory {
     required num grams,
     required String location,
     required int minimum,
+    int? priceGrosz,
   }) => _change(() {
+    if (priceGrosz != null) {
+      if (priceGrosz < 0 || priceGrosz > 10000000) throw ArgumentError('Cena');
+      _put('rate', code, priceGrosz == 0 ? null : {'grosz': priceGrosz});
+    }
     _product(code, capacity);
     if (id == null) {
       _insert(code, capacity, grams, location);
@@ -359,6 +370,9 @@ class Inventory {
 
   void removeSpool(int id) => _change(() {
     final s = allSpools[id];
+    for (final d in history.where((d) => d.spool == id)) {
+      _put('climate', d.uid, null);
+    }
     for (final e in bindings.entries) {
       if (e.value['uid'] == s?.uid) _put('binding', e.key, null);
     }
@@ -375,7 +389,18 @@ class Inventory {
     required int temperature,
     required int minutes,
     required String note,
+    int? humidity,
+    int? afterHumidity,
+    int? reminderDays,
+    bool saveProfile = false,
   }) => _change(() {
+    if ([
+          humidity,
+          afterHumidity,
+        ].whereType<int>().any((v) => v < 0 || v > 100) ||
+        (reminderDays != null && (reminderDays < 0 || reminderDays > 3650))) {
+      throw ArgumentError('Wilgotność lub termin');
+    }
     final args = [
       start.millisecondsSinceEpoch,
       temperature,
@@ -395,9 +420,32 @@ class Inventory {
       );
       if (_db.updatedRows != 1) throw StateError('Brak wpisu');
     }
+    final key = id == null
+        ? _uuid.v4()
+        : history.firstWhere((e) => e.id == id).uid;
+    if (id == null) {
+      _db.execute('UPDATE drying SET uid=? WHERE id=?', [
+        key,
+        _db.lastInsertRowId,
+      ]);
+    }
+    final info = <String, dynamic>{
+      'before': ?humidity,
+      'after': ?afterHumidity,
+      if ((reminderDays ?? 0) > 0) 'days': reminderDays,
+    };
+    _put('climate', key, info.isEmpty ? null : info);
+    if (saveProfile) {
+      _put('profile', allSpools[spool]!.code, {
+        'temperature': temperature,
+        'minutes': minutes,
+        'days': reminderDays ?? 0,
+      });
+    }
   });
 
   void removeDrying(int id) => _change(() {
+    _put('climate', history.firstWhere((e) => e.id == id).uid, null);
     _db.execute('DELETE FROM drying WHERE id=?', [id]);
   });
 

@@ -121,6 +121,37 @@ void main() {
     ),
   );
 
+  test(
+    'Zakupy liczą tylko datowane zużycie spoza okresu rozliczeń Filament',
+    () {
+      final data = example();
+      data['spool_usage_logs'] = [
+        for (final day in [1, 13, 16, 19])
+          {
+            'id': day,
+            'spool_id': 5,
+            'grams_used': 61,
+            'event_time': DateTime(2026, 12, day).toIso8601String(),
+          },
+        {'id': 55, 'spool_id': 5, 'grams_used': 1000},
+      ];
+      stock.importData(parse(data));
+      final now = DateTime(2026, 12, 18);
+      expect(stock.shoppingForecast(now).single.projected, 183);
+      final state = stock.snapshot();
+      state['bill:demo'] = {
+        'start': DateTime(2026, 12, 15).millisecondsSinceEpoch,
+        'time': DateTime(2026, 12, 16).millisecondsSinceEpoch,
+        'status': 'manual',
+        'materials': {'10402': 61},
+        'used': <String, num>{},
+      };
+      stock.replaceShared(state);
+      expect(stock.shoppingForecast(now).single.projected, 183);
+      expect(stock.shoppingForecast(now).single.extra, 1);
+    },
+  );
+
   test('Podgląd jest bez zapisu, archiwalne szpule nie zmieniają zapasu', () {
     final p = parse(example());
     expect(stock.spools, isEmpty);

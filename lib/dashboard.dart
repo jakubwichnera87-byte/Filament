@@ -141,6 +141,7 @@ class JobPanel extends StatelessWidget {
               backgroundColor: edge,
             ),
           ),
+          if (p.printing) ActiveSpoolPanel(m),
           Row(
             children: [
               Expanded(
@@ -169,6 +170,161 @@ class JobPanel extends StatelessWidget {
           ),
       ], distance: 19),
     );
+  }
+}
+
+class ActiveSpoolPanel extends StatelessWidget {
+  final Monitor monitor;
+  const ActiveSpoolPanel(this.monitor, {super.key});
+
+  static String grams(num n) => '${NumberFormat('0.#', 'pl').format(n)} g';
+
+  Widget amount(String title, String value, [Color color = ink]) => stack([
+    txt(title, 12, muted),
+    FittedBox(
+      fit: BoxFit.scaleDown,
+      child: txt(value, 16, color, FontWeight.bold),
+    ),
+  ], distance: 3);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = monitor.live, db = monitor.stock, printer = monitor.selected;
+    if (!monitor.fresh) {
+      return dim('Aktywna szpula • czekam na bieżący raport drukarki.');
+    }
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: raised,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: stack([
+        _details(p, db, printer),
+        const Divider(height: 1, color: edge),
+        _next(p),
+      ], distance: 10),
+    );
+  }
+
+  Widget _next(PrinterState p) {
+    final t = monitor.timeline;
+    if (t == null) return dim('Zmiana koloru • czekam na G-code.');
+    final mapping = Mapping(p, monitor.job);
+    if (mapping.conflict) return dim('Zmiana koloru • sprawdź mapowanie AMS.');
+    final next = t.nextSwitch(p, mapping);
+    if (next == null) return dim('Bez kolejnych zmian koloru');
+    final segment = t.parts[next];
+    final slot = mapping.slots[segment.tool];
+    final color = slot == null ? '' : p.slot(slot).color;
+    final eta = t.eta(p, next);
+    final when = p.state == 'PAUSE'
+        ? 'Pauza • zmiana na warstwie ${segment.layer}'
+        : eta == null
+        ? 'Zmiana koloru • warstwa ${segment.layer}'
+        : eta == 0
+        ? 'Zmiana koloru za mniej niż minutę'
+        : 'Zmiana koloru za ok. $eta min';
+    return Row(
+      children: [
+        Expanded(child: txt(when, 13, ink, FontWeight.w600)),
+        gap(6),
+        Icon(
+          Icons.circle,
+          size: 14,
+          color: pigment(
+            color.isEmpty
+                ? mapping.colors[segment.tool] ?? segment.color
+                : color,
+          ),
+        ),
+        gap(5),
+        txt(
+          slot == null ? 'T${segment.tool}' : label(slot),
+          13,
+          ink,
+          FontWeight.w700,
+        ),
+      ],
+    );
+  }
+
+  Widget _details(PrinterState p, Inventory? db, Printer? printer) {
+    final slot = p.active;
+    if (slot == null || (slot != 254 && (slot < 0 || slot > 3))) {
+      return dim('Aktywna szpula • czekam na wybór filamentu.');
+    }
+    final name = label(slot);
+    if (db == null || printer == null) return dim('$name • Otwieram magazyn…');
+    final r = db.activeSpool(printer.serial, p, monitor.job, monitor.timeline);
+    if (r == null) {
+      return dim(
+        '$name • Przypisz szpulę w AMS Lite, aby zobaczyć zapas w gramach.',
+      );
+    }
+    final mismatch = db.slotWarning(printer.serial, p.slot(slot));
+    if (mismatch.isNotEmpty) {
+      return txt(
+        '$name • $mismatch. Sprawdź przypisanie w AMS Lite.',
+        13,
+        amber,
+      );
+    }
+    final spool = r.spool, v = db.catalog[spool.code]!;
+    final after = r.after;
+    final short = after != null && after < 0;
+    final metrics = [
+      amount(
+        r.warning.isEmpty ? 'Na starcie' : 'W magazynie',
+        grams(spool.grams),
+      ),
+      amount(
+        'Teraz',
+        r.now == null ? '—' : '≈ ${grams(r.now!)}',
+        r.now == null ? muted : lime,
+      ),
+      amount(
+        short ? 'Zabraknie' : 'Po wydruku',
+        after == null ? '—' : '≈ ${grams(after.abs())}',
+        short
+            ? amber
+            : after == null
+            ? muted
+            : ink,
+      ),
+    ];
+    return stack([
+      Row(
+        children: [
+          AmsPanel.spool(Slot(slot, v.colors.first), 34),
+          gap(10),
+          Expanded(
+            child: stack([
+              txt(
+                '$name  •  Szpula #${spool.id}  •  ${v.name}',
+                14,
+                ink,
+                FontWeight.w700,
+              ),
+              txt('${v.series}  •  Pełna ${grams(spool.capacity)}', 12, muted),
+            ], distance: 2),
+          ),
+        ],
+      ),
+      LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth < 252 * MediaQuery.textScalerOf(context).scale(1)) {
+            return Wrap(spacing: 18, runSpacing: 10, children: metrics);
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [for (final metric in metrics) Expanded(child: metric)],
+          );
+        },
+      ),
+      if (r.warning.isNotEmpty) txt(r.warning, 12, amber),
+    ], distance: 12);
   }
 }
 
@@ -348,14 +504,14 @@ class AmsPanel extends StatelessWidget {
           ] else
             dim('Otwieram magazyn…'),
           dim(
-            'Pozostała ilość filamentu jest widoczna tylko wtedy, gdy podaje ją drukarka.',
+            'Procent podaje drukarka. Gramy pochodzą z magazynu, a prognoza na pulpicie z planu wydruku.',
           ),
         ],
       ]),
     );
   }
 
-  Widget spool(Slot s, double size) {
+  static Widget spool(Slot s, double size) {
     final col = pigment(s.color);
     return Container(
       height: size,
@@ -427,7 +583,7 @@ class TimelinePanel extends StatelessWidget {
     Color color(int i) {
       final s = parts[i];
       final n = mapping.slots[s.tool];
-      final c = n == null ? '' : p.slots[n].color;
+      final c = n == null ? '' : p.slot(n).color;
       final alt = mapping.colors[s.tool] ?? '';
       return pigment(
         c.isNotEmpty

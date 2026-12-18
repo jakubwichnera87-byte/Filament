@@ -10,10 +10,53 @@ class Segment {
   final int tool, layer;
   final double start;
   final String color;
-  Segment(this.tool, this.layer, this.start, this.color);
-  Json toJson() => {'t': tool, 'l': layer, 's': start, 'c': color};
-  factory Segment.from(Json j) =>
-      Segment(j['t'], j['l'], (j['s'] as num).toDouble(), j['c']);
+  // Lengths are relative weights for dividing a tool's planned grams.
+  // Samples use the same print progress as the colour bar.
+  final double feed;
+  final List<(double, double)> samples;
+  Segment(
+    this.tool,
+    this.layer,
+    this.start,
+    this.color, [
+    this.feed = 0,
+    this.samples = const [],
+  ]);
+  Json toJson() => {
+    't': tool,
+    'l': layer,
+    's': start,
+    'c': color,
+    if (feed > 0) 'e': feed,
+    if (samples.isNotEmpty)
+      'm': [
+        for (final m in samples) [m.$1, m.$2],
+      ],
+  };
+  factory Segment.from(Json j) => Segment(
+    j['t'],
+    j['l'],
+    (j['s'] as num).toDouble(),
+    j['c'],
+    (j['e'] as num?)?.toDouble() ?? 0,
+    [
+      for (final m in j['m'] as List? ?? const [])
+        ((m[0] as num).toDouble(), (m[1] as num).toDouble()),
+    ],
+  );
+
+  double feedAt(double position, double end) {
+    var from = start, amount = 0.0;
+    for (final (at, length) in samples) {
+      if (at <= from || at >= end) continue;
+      if (position <= at) {
+        return amount + (length - amount) * (position - from) / (at - from);
+      }
+      from = at;
+      amount = length;
+    }
+    return amount + (feed - amount) * (position - from) / (end - from);
+  }
 }
 
 class ColorTimeline {
@@ -84,6 +127,60 @@ class ColorTimeline {
     return current;
   }
 
+  /// Cumulative consumption by tool. A colour can leave the nozzle and
+  /// return several times, so overall progress is not its consumed fraction.
+  Map<int, double>? usedFractions(PrinterState p, Mapping map) {
+    if (parts.isEmpty || map.conflict) return null;
+    if (!timed && (layers <= 1 || (p.layer ?? 0) < 1)) {
+      // A single colour can still be estimated from the printer's percentage.
+      if (parts.length == 1 && p.percent != null) {
+        return {parts.single.tool: p.percent! / 100};
+      }
+      return null;
+    }
+    if (timed && p.percent == null) return null;
+    final at = current(p, map);
+    final pos = position(p).clamp(0.0, 1.0);
+    final totals = <int, double>{}, used = <int, double>{};
+    final spans = <int, double>{}, elapsed = <int, double>{};
+    for (int i = 0; i < parts.length; i++) {
+      final part = parts[i], t = part.tool;
+      final end = i + 1 < parts.length ? parts[i + 1].start : 1.0;
+      final span = max(0.0, end - part.start);
+      final completed = i < at || pos >= 1;
+      final here = i == at && span > 0;
+      final point = here ? pos.clamp(part.start, end) : part.start;
+      totals[t] = (totals[t] ?? 0) + part.feed;
+      used[t] =
+          (used[t] ?? 0) +
+          (completed
+              ? part.feed
+              : here
+              ? part.feedAt(point, end)
+              : 0.0);
+      // Older cached files and some slicers have no readable E moves.
+      spans[t] = (spans[t] ?? 0) + span;
+      elapsed[t] = (elapsed[t] ?? 0) + (completed ? span : point - part.start);
+    }
+    return {
+      for (final t in totals.keys)
+        if (totals[t]! > 0)
+          t: (used[t]! / totals[t]!).clamp(0.0, 1.0)
+        else if (spans[t]! > 0)
+          t: (elapsed[t]! / spans[t]!).clamp(0.0, 1.0),
+    };
+  }
+
+  int? nextSwitch(PrinterState p, Mapping map) {
+    if (parts.isEmpty || map.conflict) return null;
+    final at = current(p, map);
+    final slot = map.slots[parts[at].tool];
+    for (int i = at + 1; i < parts.length; i++) {
+      if (slot == null || map.slots[parts[i].tool] != slot) return i;
+    }
+    return null;
+  }
+
   int? eta(PrinterState p, int next) {
     if (!timed ||
         p.state != 'RUNNING' ||
@@ -96,6 +193,43 @@ class ColorTimeline {
     final pos = position(p);
     if (pos >= 1 || parts[next].start < pos) return null;
     return ((parts[next].start - pos) / (1 - pos) * p.remaining!).ceil();
+  }
+}
+
+// Stream the extrusion axis without retaining individual G-code moves.
+// Retraction and its recovery do not consume new filament.
+class _Extrusion {
+  static final _move = RegExp(r'^G(?:0?[0123]|92)\s');
+  static final _axis = RegExp(r'\sE([-+]?(?:\d+(?:\.\d*)?|\.\d+))');
+  bool relative = false;
+  double last = 0, retracted = 0, feed = 0;
+  final samples = <(double, double)>[];
+  void read(String line) {
+    if (line == 'M83' || line.startsWith('M83 ')) {
+      relative = true;
+    } else if (line == 'M82' || line.startsWith('M82 ')) {
+      relative = false;
+    } else if (line.startsWith('G') &&
+        line.contains('E') &&
+        _move.hasMatch(line)) {
+      final m = _axis.firstMatch(line);
+      final comment = line.indexOf(';');
+      if (m == null || (comment >= 0 && comment < m.start)) return;
+      final e = double.tryParse(m[1]!);
+      if (e == null || !e.isFinite || e.abs() > 1e9) return;
+      if (line.startsWith('G92')) {
+        last = e;
+        return;
+      }
+      final step = relative ? e : e - last;
+      last = relative ? last + e : e;
+      if (step <= retracted) {
+        retracted -= step;
+      } else {
+        feed += step - retracted;
+        retracted = 0;
+      }
+    }
   }
 }
 
@@ -121,7 +255,8 @@ class GCodeAnalyzer {
   }) async {
     List<double>? grams;
     bool inconsistent = false;
-    final changes = <(int, int, int)>[];
+    final changes = <(int, int, int, _Extrusion)>[];
+    var axis = _Extrusion();
     final anchors = <(int, double)>[(0, 0)];
     final colors = <int, String>{};
     int line = 0, layer = 1, total = 1;
@@ -132,7 +267,10 @@ class GCodeAnalyzer {
         return;
       }
       if (changes.length >= 50000) throw const FormatException('Za dużo zmian');
-      changes.add((t, layer, line));
+      axis = _Extrusion()
+        ..relative = axis.relative
+        ..last = axis.last;
+      changes.add((t, layer, line, axis));
     }
 
     await for (final raw in lines) {
@@ -164,6 +302,7 @@ class GCodeAnalyzer {
         }
         continue;
       }
+      axis.read(s);
       if (s.startsWith('M73 ')) {
         final args = {
           for (final m in _params.allMatches(s.split(';').first))
@@ -186,6 +325,7 @@ class GCodeAnalyzer {
         }
         if (progress > anchors.last.$2 && progress <= 1) {
           anchors.add((line, progress));
+          axis.samples.add((progress, axis.feed));
         }
       } else if (s.startsWith('T')) {
         final t = _tool.firstMatch(s);
@@ -212,7 +352,7 @@ class GCodeAnalyzer {
       counts[item.$2] = (counts[item.$2] ?? 0) + 1;
     }
     for (int i = 0; i < changes.length; i++) {
-      final (tool, l, n) = changes[i];
+      final (tool, l, n, extrusion) = changes[i];
       while (anchors[cursor].$1 < n) {
         cursor++;
       }
@@ -223,7 +363,16 @@ class GCodeAnalyzer {
       final offset = timed
           ? a.$2 + (b.$2 - a.$2) * (n - a.$1) / (b.$1 - a.$1)
           : (l - 1 + step / counts[l]!) / total;
-      parts.add(Segment(tool, l, i == 0 ? 0 : offset, colors[tool] ?? ''));
+      parts.add(
+        Segment(
+          tool,
+          l,
+          i == 0 ? 0 : offset,
+          colors[tool] ?? '',
+          extrusion.feed,
+          timed ? extrusion.samples : const [],
+        ),
+      );
     }
     // Bambu Studio writes a compact list ordered by filament ID. Some
     // other slicers instead include zero placeholders for unused tools.

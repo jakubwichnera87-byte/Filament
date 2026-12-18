@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:qr/qr.dart';
 import 'lan.dart';
+import 'alerts.dart';
 import 'backup_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,7 @@ part 'stock_forms.dart';
 part 'import_page.dart';
 part 'link_page.dart';
 part 'usage_page.dart';
+part 'planning_ui.dart';
 
 const bg = Color(0xff0c1012),
     surface = Color(0xff151b1e),
@@ -166,15 +168,37 @@ class Root extends ConsumerStatefulWidget {
 }
 
 class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
+  final tracker = AlertTracker();
+  late final Monitor source;
+  Timer? alertTimer;
+  void publish() {
+    final db = source.stock;
+    if (!mounted ||
+        db == null ||
+        source.initializing ||
+        source.demo ||
+        (!Platform.isAndroid && !Platform.isWindows)) {
+      return;
+    }
+    unawaited(tracker.update(source, db));
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    source = ref.read(monitorProvider);
+    if (Platform.isAndroid || Platform.isWindows) {
+      source.addListener(publish);
+      alertTimer = Timer.periodic(const Duration(minutes: 1), (_) => publish());
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    alertTimer?.cancel();
+    source.removeListener(publish);
     super.dispose();
   }
 
@@ -196,9 +220,11 @@ class _RootState extends ConsumerState<Root> with WidgetsBindingObserver {
         ref.watch(linkProvider(inventory).select((c) => c.preview != null));
       }
       ref.watch(stockEvents(inventory));
+      ref.listen(stockEvents(inventory), (_, _) => Future.microtask(publish));
       if (m.stock != inventory) {
         m.stock = inventory;
         Future.microtask(m.account);
+        Future.microtask(publish);
       }
     } else {
       m.stock = null;
@@ -619,7 +645,7 @@ class _HomeState extends State<Home> {
                               ),
                             const Divider(),
                             gap(10),
-                            dim('Filament  •  1.2'),
+                            dim('Filament  •  1.3.0'),
                           ],
                         ),
                       ),
@@ -686,6 +712,7 @@ class Settings extends StatelessWidget {
         ),
       ]),
     ),
+    if (m.stock != null) PreferencesPanel(m.stock!, demo: m.demo),
     panel(
       stack([
         heading('Diagnostyka połączenia'),
@@ -703,7 +730,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.2  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament 1.3.0  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),

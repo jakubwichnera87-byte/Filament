@@ -1,0 +1,4 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="190dp" android:minHeight="125dp" android:resizeMode="horizontal|vertical"
+    android:initialLayout="@layout/filament_widget" android:updatePeriodMillis="0"
+    android:targetCellWidth="4" android:targetCellHeight="2" android:widgetCategory="home_screen"/>

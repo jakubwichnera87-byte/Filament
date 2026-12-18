@@ -470,7 +470,7 @@ class Monitor extends ChangeNotifier {
       'bed_target_temper': 60,
       'ams_mapping': [0, 1, 2, 3],
       'ams': {
-        'tray_now': '1',
+        'tray_now': '0',
         'ams': [
           {
             'id': '0',
@@ -488,7 +488,7 @@ class Monitor extends ChangeNotifier {
       },
     });
     const progress = [0, 12, 17, 28, 34, 41, 46, 54, 68, 72, 81, 89, 95];
-    const tools = [3, 0, 1, 2, 3, 0, 2, 1, 3, 2, 0, 1, 3];
+    const tools = [3, 1, 0, 2, 3, 1, 2, 0, 3, 2, 1, 0, 3];
     timeline = ColorTimeline(
       [
         for (int i = 0; i < progress.length; i++)

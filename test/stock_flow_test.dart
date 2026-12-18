@@ -58,6 +58,7 @@ void main() {
     expect(stock.spools, isEmpty);
     expect(find.text('Masa przekracza pojemność szpuli'), findsOneWidget);
     await fill('grams', '100');
+    await fill('price', '71,90');
     await tap('Zapisz');
     expect(stock.spools.values.single.grams, 100);
     await tap('Szpule');
@@ -65,8 +66,13 @@ void main() {
     await fill('temperature', '50');
     await fill('hours', '3');
     await fill('minutes', '15');
+    await fill('before', '65');
+    await fill('after', '22');
+    await fill('days', '5');
     await tap('Zapisz');
     expect(stock.history.single.minutes, 195);
+    expect(stock.price('10900'), 7190);
+    expect(stock.climates.values.single['before'], 65);
     await tap('Suszenie');
     expect(find.text('3 h 15 min'), findsOneWidget);
     await tap('Zakupy');

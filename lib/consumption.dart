@@ -19,6 +19,13 @@ Map<String, num> debits(Json? bill) => {
   for (final e in obj(bill?['used']).entries) e.key: e.value as num,
 };
 
+class SpoolReading {
+  final Spool spool;
+  final num? now, after;
+  final String warning;
+  const SpoolReading(this.spool, {this.now, this.after, this.warning = ''});
+}
+
 extension Accounting on Inventory {
   void _upgrade() {
     _db.execute('BEGIN IMMEDIATE');
@@ -173,6 +180,76 @@ extension Accounting on Inventory {
     ];
   }
 
+  // Projection only. Neither progress updates nor tool changes debit stock.
+  SpoolReading? activeSpool(
+    String printer,
+    PrinterState p,
+    Job? job,
+    ColorTimeline? plan,
+  ) {
+    final slot = p.active;
+    if (!p.printing ||
+        slot == null ||
+        (slot != 254 && (slot < 0 || slot > 3))) {
+      return null;
+    }
+    final spool = assigned(printer, slot);
+    if (spool == null) return null;
+    SpoolReading unknown(String warning) =>
+        SpoolReading(spool, warning: warning);
+    final reason = slotWarning(printer, p.slot(slot));
+    if (reason.isNotEmpty) return unknown(reason);
+    for (final id in p.ids) {
+      final key = printKey(printer, id);
+      if (bills.containsKey(key)) {
+        return unknown('Wydruk jest już w rozliczeniach.');
+      }
+      final snapshot = watching[key];
+      if (snapshot == null) continue;
+      final start = obj(obj(snapshot['slots'])['$slot']);
+      if (snapshot['remapped'] == true ||
+          (snapshot['changed'] as List?)?.contains('$slot') == true ||
+          start['uid'] != spool.uid ||
+          start['mass'] != spool.grams) {
+        return unknown(
+          'Zmieniono szpulę, masę lub przypisanie w trakcie druku.',
+        );
+      }
+    }
+    if (p.fields['s_obj'] is List && (p.fields['s_obj'] as List).isNotEmpty) {
+      return unknown('Pominięto część wydruku.');
+    }
+    if (plan == null) return unknown('Czekam na plan wydruku z chmury.');
+    final mapping = Mapping(p, job);
+    final demands = forecast(printer, p, job, plan);
+    if (mapping.conflict || demands.any((d) => d.slot == null)) {
+      return unknown('Niepełne lub sprzeczne mapowanie AMS.');
+    }
+    final active = demands.where((d) => d.slot == slot).toList();
+    if (active.isEmpty || active.any((d) => d.grams == null)) {
+      return unknown('Brak planu zużycia dla tej szpuli.');
+    }
+    final fractions = plan.usedFractions(p, mapping);
+    num required = 0, consumed = 0;
+    var known = true;
+    for (final d in active) {
+      required += d.grams!;
+      final ratio = fractions?[d.tool];
+      if (ratio == null) {
+        known = false;
+      } else {
+        consumed += d.grams! * ratio;
+      }
+    }
+    return SpoolReading(
+      spool,
+      now: known
+          ? cleanGrams((spool.grams - consumed).clamp(0, spool.grams))
+          : null,
+      after: cleanGrams(spool.grams - required),
+    );
+  }
+
   // This local snapshot is captured while the matching task is live. It is
   // intentionally separate from the shared, final debit keyed by print ID.
   void observe(String printer, PrinterState p, Job job, ColorTimeline? plan) {
@@ -287,6 +364,8 @@ extension Accounting on Inventory {
     }
     final bill = <String, dynamic>{
       'title': job.title,
+      'start': job.start?.millisecondsSinceEpoch,
+      ...valuation(why.isEmpty ? requested : {}, job.minutes),
       'time': (job.end ?? DateTime.now()).millisecondsSinceEpoch,
       'status': why.isEmpty ? 'auto' : 'pending',
       'why': why,
@@ -324,6 +403,7 @@ extension Accounting on Inventory {
       ...bill,
       'status': amounts.isEmpty ? 'undone' : 'manual',
       'used': amounts,
+      ...valuation(amounts, number(bill['minutes'])),
       'edits': [
         ...bill['edits'] as List? ?? [],
         {'at': DateTime.now().millisecondsSinceEpoch, 'was': old},

@@ -1,4 +1,4 @@
-# Filament 1.2
+# Filament 1.3
 
 Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz prowadzenia magazynu filamentów. Android i Windows łączą się z Bambu Cloud niezależnie. Projekt nie jest powiązany z producentem ani z Bambuddy.
 
@@ -8,9 +8,31 @@ Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz
 
 [Podgląd na Androidzie](docs/android.png) · [Kod aplikacji](lib) · [Testy](test)
 
-## Co nowego w 1.2.0
+## Filament 1.3.0 • wydanie testowe
 
-Wersja testowa łączy fizyczne szpule z AMS Lite, prognozuje zapas na wydruk i rozlicza zużycie. Wspólny magazyn działa między jednym komputerem z Windows i jednym telefonem z Androidem przez domowe Wi-Fi. Możesz też pracować tylko na jednym urządzeniu. Aktualizacja 1.1 zachowuje dotychczasowe dane. W obu instalacjach zaktualizuj aplikację przed parowaniem.
+### Aktywna szpula i następna zmiana
+
+Na **Pulpicie**, tuż pod paskiem postępu, zobaczysz bieżący slot, numer, kolor, serię i pojemność szpuli. Przed drukowaniem połącz ją z magazynem w **AMS Lite → Przypisania szpul**. Panel obsługuje też uchwyt zewnętrzny. Pokazuje masę netto bez ciężaru szpuli.
+
+- **Na starcie** to stan magazynu na początku monitorowania. Wartość **Teraz** szacujemy na podstawie postępu i ruchów ekstrudera dla danego koloru. Uwzględniamy powroty do wcześniej używanej szpuli i cofanie filamentu. Dla starszych planów bez ruchów ekstrudera używamy długości odcinków osi koloru.
+- **Po wydruku** uwzględnia planowane zużycie szpuli na całej płycie. Gdy zabraknie materiału, w tym miejscu pojawi się liczba brakujących gramów. Znak ≈ oznacza szacunek. Brak danych, niezgodne przypisania i wymiana szpuli mogą uniemożliwić prognozę. Odczyty w trakcie druku nie zmieniają magazynu.
+- Pod masami widać orientacyjny czas do zmiany i kolor kolejnego slotu. Czas wynika z planu G-code oraz postępu i pozostałego czasu z drukarki. Przy pauzie lub braku osi czasu pojawi się warstwa docelowa, jeżeli jest znana. Oznaczenie T wskazuje narzędzie bez pewnego przypisania slotu.
+
+### Powiadomienia i widżety
+
+W **Ustawieniach** lub po dotknięciu dzwonka w **Magazynie** włącz wybrane powiadomienia osobno na każdym urządzeniu. Android 13 i nowszy poprosi o zgodę. Dostępne są powiadomienia o zbliżającej się zmianie koloru (do 5 min przed zmianą), przełączeniu slotu, przewidywanym braku materiału w przypisanej szpuli, zakończeniu lub przerwaniu obserwowanego zadania i terminie kolejnego suszenia. W demo powiadomienia są wyłączone.
+
+Na Androidzie przytrzymaj puste miejsce na ekranie głównym i wybierz **Widżety → Filament**. Dodaj **Wydruk** z postępem, pozostałym czasem i kolejną zmianą oraz **Szpulę** z aktualnym zapasem i prognozą. Dotknięcie widżetu otwiera aplikację. Widżety pokazują ostatni raport wraz z jego datą i godziną. Po zatrzymaniu aplikacji pozostanie ostatni zapis.
+
+Jeżeli chcesz zminimalizować aplikację w trakcie wydruku, włącz **Monitoruj wydruk w tle** i otwórz Filament podczas drukowania. Usługa Androida wyświetla stałe powiadomienie. Widżety i alerty zależą od działającego procesu i połączenia z drukarką. Zamknięcie aplikacji, ograniczenia baterii oraz limity Androida dla usług synchronizacji danych mogą przerwać aktualizacje. Na Androidzie 15 i nowszym limit działania takiej usługi w tle wynosi łącznie 6 godzin w ciągu 24 godzin. System Windows wymaga uruchomionej aplikacji i włączonych powiadomień.
+
+### Suszenie, koszty i plan zakupów
+
+1. **Magazyn → Suszenie → Zapisz suszenie** pozwala wpisać wilgotność względną powietrza z higrometru przed i po suszeniu. Możesz zapisać temperaturę, czas i liczbę dni jako profil wariantu. Kolejne suszenie tego wariantu podpowie te wartości. Termin liczymy od końca najnowszego suszenia danej szpuli. Wpisz 0, aby wyłączyć przypomnienie. Aplikacja sprawdza zaległe terminy podczas działania i po uruchomieniu.
+2. **Magazyn → Szpule → Zmień masę** zawiera opcjonalną cenę w PLN/kg dla całego wariantu. W **Ustawieniach → Koszt energii** podaj średnią moc w W oraz taryfę w PLN/kWh. Pulpit szacuje koszt planowanej płyty. **Historia → Rozliczenia szpul** pokazuje koszt rozliczonego materiału i szacowany koszt energii, jeśli znamy czas, moc i taryfę. Ceny znane w chwili rozliczenia są zapisywane. Przy braku ceny aplikacja może później użyć aktualnej stawki. Koszt nie obejmuje robocizny ani amortyzacji.
+3. Na dole **Magazyn → Zakupy** znajdziesz prognozę na 30 dni. Dla każdego wariantu aplikacja zakłada takie samo zużycie jak w ostatnich 30 dniach, odejmuje gramy w magazynie i opakowania na liście, a brak zaokrągla w górę do pełnych opakowań. Do listy dodajesz je ręcznie. Przed początkiem historii Filament prognoza może użyć datowanych wpisów zużycia z importu SpoolPilot powiązanych ze szpulami. Krótka historia może zaniżać prognozę.
+
+Aktualizacja z 1.1 lub 1.2 zachowuje bazę. Przed synchronizacją uaktualnij obie aplikacje do 1.3, aby obie rozumiały profile, pomiary, ceny i taryfę. Ustawienia powiadomień pozostają na urządzeniu.
 
 ### Przypisanie szpul i prognoza
 
@@ -109,24 +131,18 @@ Pakiet EXE dostarczony razem z tym wydaniem powstał w środowisku Linux z użyc
 
 ## Stan testów
 
-Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowienie synchronizacji, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Instalator Windows i aktualizację bazy z wersji 1.1 sprawdzono w Wine. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
+Automatyczne testy obejmują analizę G-code i 3MF, import SpoolPilot, rozliczenia, scalanie zmian offline, kontrolę certyfikatu TLS, ponowienie synchronizacji, lokalny broker MQTT, symulowane API Bambu oraz interfejs. Instalator Windows i aktualizację bazy z wersji 1.1 sprawdzono w Wine. Systemowe powiadomienia i widżety wymagają jeszcze weryfikacji na urządzeniach. Pełny test na natywnym Windows, fizycznym telefonie z aparatem, koncie Bambu Cloud oraz drukarce A1 mini pozostaje do wykonania.
 
 ## Test z drukarką
 
 Sprawdź na własnej A1 mini logowanie, obecność drukarki, warstwę i bieżący slot w porównaniu z Handy. Rozpocznij jeden wydruk wielokolorowy z Bambu Studio oraz drugi z Handy. Na drugim urządzeniu otwórz panel w połowie drukowania. Sprawdź zmianę koloru na tej samej warstwie, zachowanie po chwilowej utracie internetu oraz start następnego zadania. Dostęp do plików z rzeczywistego konta nie został potwierdzony w środowisku kompilacji.
 
-## Propozycje kolejnych wersji
+## Propozycje kolejnych funkcji
 
-| Wersja | Kierunek |
-| --- | --- |
-| 1.3 | Eksport i kopie magazynu, etykiety QR szpul, ważenie z tarą |
-| 1.4 | Powiadomienia o zmianie koloru, braku filamentu i zakończeniu zadania |
-| 1.5 | Wilgotność, profile i przypomnienia o suszeniu |
-| 1.6 | Koszt filamentu i wydruku w PLN |
-| 1.7 | Prognoza zakupów na 30 dni na podstawie historii użycia |
-| 1.8 | Biblioteka modeli i kolejka planowanych wydruków |
-| 1.9 | Harmonogram przeglądów i konserwacji |
-| 2.0 | Równoczesny podgląd kilku drukarek i kamera w zakresie udostępnionym przez Bambu |
+- Eksport i kopie magazynu, etykiety QR szpul, ważenie z tarą.
+- Biblioteka modeli i kolejka planowanych wydruków.
+- Harmonogram przeglądów i konserwacji.
+- Równoczesny podgląd kilku drukarek i kamera w zakresie udostępnionym przez Bambu.
 
 ## Źródło katalogu i licencje
 

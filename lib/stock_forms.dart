@@ -23,6 +23,7 @@ class _StockForm extends StatefulWidget {
 class _StockFormState extends State<_StockForm> {
   final key = GlobalKey<FormState>();
   late DateTime start;
+  bool saveProfile = false;
   late final Map<String, String> values;
 
   @override
@@ -33,15 +34,26 @@ class _StockFormState extends State<_StockForm> {
     start =
         d?.start ??
         DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    final profile = d == null
+        ? widget.stock.profiles[b.item.code]
+        : widget.stock.climates[d.uid];
+    final mins = d?.minutes ?? number(profile?['minutes']);
+    final price = widget.stock.price(b.item.code);
     values = {
+      'price': price == null
+          ? ''
+          : (price / 100).toStringAsFixed(2).replaceAll('.', ','),
+      'before': str(profile?['before']),
+      'after': str(profile?['after']),
+      'days': str(profile?['days']),
       'pack': '${s?.capacity ?? b.pack}',
       'grams': s == null ? '' : '${s.grams}',
       'minimum': '${b.minimum}',
       'location': s?.location ?? '',
       'quantity': '${math.max(1, b.quantity)}',
-      'temperature': d == null ? '' : '${d.temperature}',
-      'hours': d == null ? '' : '${d.minutes ~/ 60}',
-      'minutes': d == null ? '0' : '${d.minutes % 60}',
+      'temperature': str(d?.temperature ?? profile?['temperature']),
+      'hours': mins == null ? '' : '${mins ~/ 60}',
+      'minutes': mins == null ? '0' : '${mins % 60}',
       'note': d?.note ?? '',
     };
   }
@@ -153,6 +165,7 @@ class _StockFormState extends State<_StockForm> {
         grams: remaining ?? pack,
         location: values['location']!,
         minimum: read('minimum')!,
+        priceGrosz: parsePrice(values['price']!) ?? 0,
       ),
       _Action.drying => () => stock.dry(
         s!.id,
@@ -161,6 +174,10 @@ class _StockFormState extends State<_StockForm> {
         temperature: read('temperature')!,
         minutes: totalMinutes,
         note: values['note']!,
+        humidity: read('before'),
+        afterHumidity: read('after'),
+        reminderDays: read('days'),
+        saveProfile: saveProfile,
       ),
       _Action.order => () => stock.setQuantity(
         code,
@@ -233,6 +250,21 @@ class _StockFormState extends State<_StockForm> {
                 validate: (g) =>
                     g > pack ? 'Masa przekracza pojemność szpuli' : null,
               ),
+              TextFormField(
+                key: const ValueKey('price'),
+                initialValue: values['price'],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Cena wariantu (PLN/kg)',
+                  hintText: 'Opcjonalnie',
+                ),
+                onChanged: (v) => values['price'] = v,
+                validator: (v) => v!.isNotEmpty && parsePrice(v) == null
+                    ? 'Podaj cenę do dwóch miejsc po przecinku'
+                    : null,
+              ),
               numeric(
                 'minimum',
                 'Próg zakupów (g)',
@@ -303,6 +335,28 @@ class _StockFormState extends State<_StockForm> {
                     ),
                   ),
                 ],
+              ),
+              dim(
+                'Odczyt higrometru w miejscu suszenia. Wpisz wilgotność względną powietrza.',
+              ),
+              numeric('before', 'Wilgotność przed (%)', 0, 100, optional: true),
+              numeric('after', 'Wilgotność po (%)', 0, 100, optional: true),
+              numeric(
+                'days',
+                'Przypomnij po ilu dniach',
+                0,
+                3650,
+                optional: true,
+                hint: 'Od końca suszenia, 0 wyłącza',
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: saveProfile,
+                onChanged: (v) => setState(() => saveProfile = v),
+                title: const Text('Zapisz profil wariantu'),
+                subtitle: const Text(
+                  'Użyj temperatury, czasu i terminu przy następnym suszeniu.',
+                ),
               ),
               words('note', 'Notatka (opcjonalnie)'),
             ],

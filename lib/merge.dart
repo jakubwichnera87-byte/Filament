@@ -73,7 +73,14 @@ extension SharedStock on Inventory {
 
   Json snapshot() {
     final state = <String, dynamic>{};
-    for (final kind in ['binding', 'bill', 'tag']) {
+    for (final kind in [
+      'binding',
+      'bill',
+      'tag',
+      'climate',
+      'rate',
+      'profile',
+    ]) {
       for (final e in _records(kind).entries) {
         state['$kind:${e.key}'] = e.value;
       }
@@ -164,7 +171,7 @@ extension SharedStock on Inventory {
     _change(
       () {
         _db.execute(
-          "DELETE FROM record WHERE kind IN ('binding','bill','tag')",
+          "DELETE FROM record WHERE kind IN ('binding','bill','tag','climate','rate','profile')",
         );
         for (final t in _columns.keys.toList().reversed) {
           _db.execute('DELETE FROM $t');
@@ -210,7 +217,14 @@ extension SharedStock on Inventory {
         final bound = <String>{};
         for (final e in data.entries) {
           final kind = e.key.split(':').first;
-          if (kind == 'binding' || kind == 'bill' || kind == 'tag') {
+          if (const {
+            'binding',
+            'bill',
+            'tag',
+            'profile',
+            'climate',
+            'rate',
+          }.contains(kind)) {
             final row = obj(e.value);
             if (kind == 'binding' &&
                 (!ids.containsKey(row['uid']) || !bound.add(row['uid']))) {
@@ -354,6 +368,10 @@ class MergePreview {
           remap[row['uid']] = other['uid'];
           original[target] = visible(row, originalPhoneDebits)!;
         }
+        if (kind == 'drying') {
+          final climate = a.remove('climate:${row['uid']}');
+          if (climate != null) a['climate:${other['uid']}'] = climate;
+        }
         a.remove(key);
         a[target] = b[target] = {...winner, 'uid': other['uid']};
       }
@@ -496,6 +514,11 @@ class MergePreview {
         assigned[uid] = k;
       }
     }
+    merged.removeWhere(
+      (k, v) =>
+          k.startsWith('climate:') &&
+          !merged.containsKey('drying:${k.substring(8)}'),
+    );
     result = merged;
   }
 
@@ -505,6 +528,9 @@ class MergePreview {
     'drying' => 'Suszenie',
     'bill' => 'Rozliczenie wydruku',
     'binding' => 'Przypisanie AMS',
+    'profile' => 'Profil suszenia',
+    'climate' => 'Wilgotność lub przypomnienie',
+    'rate' => 'Cena materiału lub energii',
     _ => 'Dane z archiwum',
   };
 }

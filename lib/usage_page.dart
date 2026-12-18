@@ -138,11 +138,26 @@ class ForecastPanel extends StatelessWidget {
         for (final d in demands)
           if (d.warning.isNotEmpty) txt('T${d.tool} • ${d.warning}', 13, amber),
         for (final e in bySpool.entries) _stockLine(db, e.key, e.value),
+        if (demands.isNotEmpty &&
+            demands.every(
+              (d) => d.warning.isEmpty && d.grams != null && d.spool != null,
+            ))
+          costSummary(
+            db.quote(byCode, monitor.job?.minutes ?? _durationEstimate()),
+          ),
         for (final e in byCode.entries)
           if (e.value > db.balances[e.key]!.grams)
             _restock(context, db, e.key, e.value),
       ], distance: 11),
     );
+  }
+
+  int? _durationEstimate() {
+    final p = monitor.live;
+    if (p.remaining == null || p.percent == null || p.percent! >= 100) {
+      return null;
+    }
+    return (p.remaining! * 100 / (100 - p.percent!)).round();
   }
 
   Widget _stockLine(Inventory db, String uid, num used) {
@@ -249,6 +264,8 @@ class UsagePage extends ConsumerWidget {
                             dim(
                               '${bill['why']}${bill['total'] == null ? '' : ' • Plan całej płyty ${bill['total']} g'}',
                             ),
+                          if (used.isNotEmpty)
+                            costSummary(stock.billCost(bill)),
                           for (final line in used.entries)
                             txt('${_name(line.key)} • ${line.value} g'),
                           Wrap(

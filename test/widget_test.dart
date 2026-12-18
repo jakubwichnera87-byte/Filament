@@ -61,6 +61,19 @@ void main() {
         });
       }
 
+      final live = find.byType(ActiveSpoolPanel);
+      expect(live, findsOneWidget);
+      expect(
+        tester.getTopLeft(live).dy,
+        greaterThan(
+          tester.getBottomLeft(find.byType(LinearProgressIndicator).first).dy,
+        ),
+      );
+      expect(find.textContaining('Szpula #6  •  Bambu Green'), findsOneWidget);
+      expect(find.text('Na starcie'), findsOneWidget);
+      expect(find.text('Po wydruku'), findsOneWidget);
+      expect(find.text('≈ 635 g'), findsOneWidget);
+      expect(find.text('Zmiana koloru za ok. 9 min'), findsOneWidget);
       await capture('panel');
       final more = find.text('Pokaż wszystkie zmiany');
       await tester.ensureVisible(more);
