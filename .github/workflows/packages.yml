@@ -1,0 +1,32 @@
+name: Wydanie Filament 1.5.0
+on:
+  push:
+    branches: [packages-1.5.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'jakubwichnera87-byte/Filament'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check SHA256SUMS.txt
+      - run: openssl dgst -sha256 -verify update-public.txt -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+      - name: Sprawdź tag i opublikuj instalatory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.5.0" --jq .sha)" = "e0bf9b08c55c355e9f80208aa4b8aa93e833bcef"
+          gh release create v1.5.0 --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Filament 1.5.0 • Aktualizacje w aplikacji" --notes-file notes.md Filament-1.5.0.apk Filament-Setup-1.5.0-x64.exe SHA256SUMS.txt SHA256SUMS.txt.sig
+      - name: Pobierz i sprawdź opublikowane pliki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/verify"
+          gh release download v1.5.0 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify"
+          cmp SHA256SUMS.txt "$GITHUB_WORKSPACE/SHA256SUMS.txt"
+          openssl dgst -sha256 -verify "$GITHUB_WORKSPACE/update-public.txt" -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
