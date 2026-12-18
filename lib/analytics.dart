@@ -63,12 +63,35 @@ extension UsageAnalytics on Inventory {
       yield (time: time, materials: booked(b), bill: b);
     }
     final first = _cutoff(end);
+    final linked = <int>{};
+    for (final entry in past.entries) {
+      final item = entry.value;
+      final explicit = item['manual'] == true;
+      // Suppress raw logs once the corresponding per-print allocation is
+      // present. An edited or cleared allocation also supersedes its logs.
+      linked.addAll((item['logs'] as List? ?? const []).whereType<int>());
+      if (bills.containsKey(entry.key)) continue;
+      final stamp = DateTime.tryParse(
+        str(item['event']),
+      )?.millisecondsSinceEpoch;
+      if (stamp == null ||
+          stamp < start ||
+          stamp >= end ||
+          (!explicit && stamp >= first)) {
+        continue;
+      }
+      final amounts = materials(debits(item));
+      if (amounts.isNotEmpty) {
+        yield (time: stamp, materials: amounts, bill: null);
+      }
+    }
     if (start >= first) return;
     final sources = {
       for (final s in allSpools.values)
         if (s.source != null) s.source!: s.code,
     };
     for (final record in records('spool_usage_logs')) {
+      if (linked.contains(record.id)) continue;
       final fields = record.details.split('  •  ');
       if (fields.length < 3 ||
           !fields[1].startsWith('Szpula SP #') ||
@@ -156,6 +179,7 @@ extension UsageAnalytics on Inventory {
     final cutoff = _cutoff(end);
     if (start < cutoff) {
       for (final record in records('prints')) {
+        if (bills.containsKey(archiveKeys[record.id])) continue;
         final fields = record.details.split('  •  ');
         if (fields.length < 2 ||
             !{

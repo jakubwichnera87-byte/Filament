@@ -6,6 +6,15 @@ class History extends StatelessWidget {
   @override
   Widget build(BuildContext context) => stack([
     if (m.stock != null) usageButton(context, m.stock!),
+    if (m.stock?.archiveIndex.containsKey('prints') == true)
+      OutlinedButton.icon(
+        icon: const Icon(Icons.history),
+        label: const Text('Wydruki ze SpoolPilot'),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => PrintArchive(m.stock!)),
+        ),
+      ),
     if (m.syncing) const LinearProgressIndicator(),
     if (m.syncError.isNotEmpty) notice(m.syncError),
     if (m.history.isEmpty)
@@ -44,6 +53,16 @@ class History extends StatelessWidget {
                       dim('≈ ${job.grams!.toStringAsFixed(1)} g'),
                   ],
                 ),
+                if (job.done &&
+                    !m.demo &&
+                    m.stock != null &&
+                    m.stock!.pastKey(job) != null)
+                  _printAllocation(
+                    context,
+                    m.stock!,
+                    m.stock!.pastKey(job)!,
+                    job: job,
+                  ),
               ], distance: 5),
             ),
           ],
@@ -443,7 +462,7 @@ class _UsagePanelsState extends ConsumerState<_UsagePanels> {
                 ),
               ),
             dim(
-              'Zliczamy użycie koloru raz na rozliczony wydruk lub wpis zużycia w archiwum. Łączymy warianty o tych samych próbkach koloru.',
+              'Zliczamy kolor raz na wydruk. Osobno liczymy wpisy zużycia bez powiązanego wydruku. Łączymy warianty o tych samych próbkach koloru.',
             ),
           ],
         ], distance: 12),

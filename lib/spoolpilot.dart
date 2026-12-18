@@ -65,6 +65,7 @@ class SpoolBackup {
   final List<BackupOrder> orders = [];
   final List<ArchiveRow> archive = [];
   final Map<String, Variant> extras = {};
+  late final Map<int, _PrintDraft> _prints;
   int skipped = 0, matchedColors = 0, bought = 0;
   SpoolBackup._(this.version, this.minimum);
 
@@ -317,6 +318,7 @@ class SpoolBackup {
         },
       );
     }
+    result._prints = _readPrints(root, result.archive);
     return result;
   }
 }
@@ -327,8 +329,16 @@ class ImportPlan {
   final List<BackupDrying> logs = [];
   final List<BackupOrder> orders = [];
   final List<ArchiveRow> archive = [];
+  final List<_ReadyPrint> _links = [];
+  final String revision;
+  int get repairs => _links.where((e) => e.previous).length;
+  int get withSpools =>
+      _links.where((e) => !e.missing && e.draft.amounts.isNotEmpty).length;
+  int get unassigned => _links.length - withSpools;
+  int get multi =>
+      _links.where((e) => !e.missing && e.draft.amounts.length > 1).length;
   int skipped = 0, existing = 0;
-  ImportPlan(Inventory db, this.backup) {
+  ImportPlan(Inventory db, this.backup) : revision = db.sequence {
     skipped = backup.skipped;
     final known = {
       for (final s in db.allSpools.values)
@@ -349,7 +359,8 @@ class ImportPlan {
         existing++;
       }
     }
-    final ids = {...known.keys, ...rolls.map((s) => s.id)};
+    final knownIds = known.keys.toSet();
+    final ids = {...knownIds, ...rolls.map((s) => s.id)};
     final conflicts = {
       for (final r in backup.rolls)
         if (known[r.id] != null && known[r.id]!.code != r.code) r.id,
@@ -375,6 +386,57 @@ class ImportPlan {
         amounts[r.code] = count + r.quantity;
       }
     }
+    final oldRecords = {
+      for (final kind in ['prints', 'spool_usage_logs'])
+        for (final entry in db.records(kind)) '$kind/${entry.id}': entry,
+    };
+    final mismatched = <String>{};
+    final priorLogs = <int>{};
+    for (final row in backup.archive) {
+      final key = '${row.kind}/${row.id}';
+      final old = oldRecords[key];
+      if (old == null) continue;
+      if (old != row) mismatched.add(key);
+      if (row.kind == 'spool_usage_logs') priorLogs.add(row.id);
+    }
+    final tasks = <String, int>{};
+    for (final d in backup._prints.values) {
+      if (d.task case final String key) tasks[key] = (tasks[key] ?? 0) + 1;
+    }
+    for (final d in backup._prints.values) {
+      final id = d.id;
+      if (mismatched.contains('prints/$id') ||
+          d.logs.any((i) => mismatched.contains('spool_usage_logs/$i'))) {
+        skipped++;
+        continue;
+      }
+      final key =
+          db.archiveKeys[id] ?? (tasks[d.task] == 1 ? d.task! : 'sp-$id');
+      final old = db.past[key];
+      if (old != null && old['sp'] != null) {
+        final recorded = (old['logs'] as List? ?? const [])
+            .whereType<int>()
+            .toSet();
+        final moreLogs = d.logs.any((log) => !recorded.contains(log));
+        final canResolve =
+            old['manual'] != true &&
+            debits(old).isEmpty &&
+            d.amounts.isNotEmpty &&
+            ids.containsAll(d.amounts.keys) &&
+            !d.amounts.keys.any(conflicts.contains);
+        if (old['sp'] != id || (!moreLogs && !canResolve)) {
+          continue;
+        }
+      }
+      final missing =
+          !ids.containsAll(d.amounts.keys) ||
+          d.amounts.keys.any(conflicts.contains);
+      final previous =
+          oldRecords.containsKey('prints/$id') &&
+          priorLogs.containsAll(d.logs) &&
+          knownIds.containsAll(d.amounts.keys);
+      _links.add(_ReadyPrint(key, d, previous, missing));
+    }
     for (final r in backup.archive) {
       if (db.archiveIndex[r.kind]?.contains(r.id) ?? false) {
         existing++;
@@ -388,7 +450,8 @@ class ImportPlan {
       logs.length +
       orders.length +
       backup.extras.length +
-      archive.length;
+      archive.length +
+      _links.length;
 }
 
 extension ImportSpoolPilot on Inventory {
@@ -405,7 +468,51 @@ extension ImportSpoolPilot on Inventory {
       ),
   ];
 
-  void importData(ImportPlan plan, {bool updateSpools = false}) => _change(() {
+  void _savePrints(ImportPlan plan, {required bool historyOnly}) {
+    final rolls = {
+      for (final s in _db.select(
+        'SELECT uid,source FROM spool WHERE source IS NOT NULL',
+      ))
+        s['source'] as int: s['uid'] as String,
+    };
+    for (final e in plan._links) {
+      if (historyOnly && !e.previous) continue;
+      final d = e.draft;
+      final old = past[e.key];
+      final manual = old?['manual'] == true;
+      final prior = (old?['logs'] as List? ?? const []).whereType<int>();
+      // A newer export can add logs to a print previously linked by slots.
+      // Keep user edits and cover every log ID so reports never count both.
+      final partial = !d.logs.toSet().containsAll(prior);
+      _put('past', e.key, {
+        ...d.info,
+        'logs': <int>{...prior, ...d.logs}.toList()..sort(),
+        if (partial)
+          'warning':
+              'Niepełny dziennik w kolejnej kopii. Sprawdź zapisane gramy.',
+        if (e.missing) 'warning': 'Nie znaleziono zgodnej szpuli w magazynie.',
+        if (manual) 'manual': true,
+        'used': manual || partial
+            ? old!['used']
+            : {
+                if (!e.missing)
+                  for (final pair in d.amounts.entries)
+                    rolls[pair.key]!: pair.value,
+              },
+      });
+    }
+  }
+
+  void importData(
+    ImportPlan plan, {
+    bool updateSpools = false,
+    bool historyOnly = false,
+  }) => _change(() {
+    if (plan.revision != sequence) throw StateError('Odśwież podgląd importu');
+    if (historyOnly) {
+      _savePrints(plan, historyOnly: true);
+      return;
+    }
     final b = plan.backup;
     for (final v in b.extras.values) {
       _db.execute('INSERT INTO extra VALUES(?,?,?,?,?)', [
@@ -443,6 +550,7 @@ extension ImportSpoolPilot on Inventory {
       }
     }
     _ensureIds();
+    _savePrints(plan, historyOnly: false);
     for (final s in plan.backup.rolls.where(
       (r) => r.tag.isNotEmpty && !r.archived,
     )) {

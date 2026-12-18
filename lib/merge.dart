@@ -76,6 +76,7 @@ extension SharedStock on Inventory {
     for (final kind in [
       'binding',
       'bill',
+      'past',
       'tag',
       'climate',
       'rate',
@@ -186,7 +187,7 @@ extension SharedStock on Inventory {
     _change(
       () {
         _db.execute(
-          "DELETE FROM record WHERE kind IN ('binding','bill','tag','climate','rate','profile')",
+          "DELETE FROM record WHERE kind IN ('binding','bill','past','tag','climate','rate','profile')",
         );
         for (final t in _columns.keys.toList().reversed) {
           _db.execute('DELETE FROM $t');
@@ -235,6 +236,7 @@ extension SharedStock on Inventory {
           if (const {
             'binding',
             'bill',
+            'past',
             'tag',
             'profile',
             'climate',
@@ -399,8 +401,11 @@ class MergePreview {
           if (e.key.startsWith('binding:') || e.key.startsWith('tag:')) {
             r['uid'] = remap[r['uid']] ?? r['uid'];
           }
-          if (e.key.startsWith('bill:')) {
-            for (final f in ['used', 'estimate']) {
+          if (e.key.startsWith('bill:') || e.key.startsWith('past:')) {
+            for (final f in [
+              'used',
+              if (e.key.startsWith('bill:')) 'estimate',
+            ]) {
               r[f] = {
                 for (final v in obj(r[f]).entries)
                   remap[v.key] ?? v.key: v.value,
@@ -553,6 +558,7 @@ class MergePreview {
     'product' => 'Zakupy lub próg zapasu',
     'drying' => 'Suszenie',
     'bill' => 'Rozliczenie wydruku',
+    'past' => 'Szpule w historii wydruku',
     'binding' => 'Przypisanie AMS',
     'profile' => 'Profil suszenia',
     'climate' => 'Wilgotność lub przypomnienie',

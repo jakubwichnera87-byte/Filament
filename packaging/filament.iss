@@ -1,7 +1,7 @@
 [Setup]
 AppId=pl.nitka.filament
 AppName=Filament
-AppVersion=1.4.0
+AppVersion=1.4.1
 DefaultDirName={localappdata}\Programs\Filament
 PrivilegesRequired=lowest
 MinVersion=10.0

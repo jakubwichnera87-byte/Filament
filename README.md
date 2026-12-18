@@ -8,7 +8,21 @@ Niezależna aplikacja Flutter do monitorowania Bambu Lab A1 mini z AMS Lite oraz
 
 [Podgląd na Androidzie](docs/android.png) · [Kod aplikacji](lib) · [Testy](test)
 
-## Filament 1.4.0
+## Filament 1.4.1
+
+### Uzupełnianie powiązań szpul po aktualizacji z 1.4.0 lub starszej wersji
+
+1. Zainstaluj aktualizację na obu urządzeniach bez usuwania danych. Uruchom ją i otwórz **Magazyn → Import → Wybierz plik JSON**. Wskaż tę samą kopię SpoolPilot, z której pochodzi archiwum. Starsze wydania zapisywały oddzielnie opisy wydruków i zużycie, bez identyfikatora łączącego oba wpisy.
+2. W podglądzie sprawdź liczbę wydruków ze szpulami i wybierz **Uzupełnij historię**. Ten przycisk dotyczy wcześniej wczytanych wydruków. Zachowuje bieżący stan szpul, listę zakupów, suszenie, ceny i ręczne korekty. Przy pierwszym imporcie użyj zwykłego przycisku **Importuj**.
+3. W **Magazyn → Import → Wydruki** lub **Historia → Wydruki ze SpoolPilot** można szukać po numerze SP, tytule i kolorze. Włącz **Do sprawdzenia**, aby zobaczyć również niejednoznaczne wpisy i zadania bez potwierdzonego zużycia. W **Magazyn → Szpule → ⋮ → Wydruki tej szpuli** znajdziesz historię konkretnej rolki.
+4. Użyj **Przypisz szpule** lub **Popraw przypisanie**, dodaj każdą użytą szpulę i wpisz rzeczywiste gramy. Dostępne są również szpule archiwalne. **Zapisz w historii** zmienia powiązania i raporty bez ponownego odejmowania materiału. Możesz usunąć wszystkie przypisania, zachowując wydruk. Surowe wpisy w archiwum **Zużycie filamentu** pozostają bez zmian.
+5. Przy włączonej synchronizacji wystarczy wykonać naprawę na jednym urządzeniu. Numer lokalny szpuli może różnić się między PC a telefonem. Numer **SP** odnosi się do oryginalnej szpuli SpoolPilot.
+
+Dziennik zużycia łączy wydruk i szpulę po identyfikatorach. Dodatkowe porcje tej samej szpuli są sumowane. Gdy dwa wpisy z tą samą godziną wyglądają na dokładną i zaokrągloną kopię tej samej porcji, program sprawdza jeszcze masę zadania i podział na sloty. Zgodną masę liczy raz i sygnalizuje możliwy duplikat. Przy braku dziennika można wykorzystać kompletny podział na sloty z jawnymi numerami szpul. Sam kolor, nazwa modelu lub bieżąca obsada AMS nie rozstrzygają przypisania historycznego.
+
+W **Historii** Bambu Cloud Filament rozpoznaje zgodne zadania z kopii jednej drukarki na podstawie skrótu numeru seryjnego i identyfikatora zadania w chmurze. Dla wcześniejszych zadań bez dopasowania możesz ręcznie wskazać szpule. Gdy ten sam wydruk jest już rozliczany w Filament, pierwszeństwo ma **Sprawdź rozliczenie**. Korekta takiego rozliczenia aktualizuje również stan magazynu. Nie wpisuj drugi raz zużycia z tego samego wydruku w niepowiązanych historiach.
+
+### Monitorowanie i wspólny magazyn
 
 Zaktualizuj aplikację na obu urządzeniach bez usuwania danych. Do monitorowania drukarki wystarczy telefon z internetem. Do synchronizacji magazynu uruchom obie aplikacje i połącz je w sieci lokalnej albo przez Tailscale.
 
@@ -42,7 +56,7 @@ W **Statystykach** wybierz dzień, miesiąc albo rok. Dotknij słupka, by zobacz
 
 - **Płukanie dyszy** to pomarańczowa część całkowitej masy. Aplikacja używa danych o płukaniu z pliku lub szacuje masę na podstawie oznaczonych bloków FLUSH albo PURGE po zmianie narzędzia. Pomija wstępne napełnianie i uwzględnia cofnięcia. Brak danych oznacza nieznaną masę. W rozliczeniu możesz podać **W tym płukanie dyszy (g)**. Przykładowo 90 g łącznie i 8 g płukania zmniejszą zapas o 90 g.
 - **Koszt nieudanych wydruków** uwzględnia zatwierdzone zużycie i dostępne ceny oraz szacowaną energię, gdy znamy czas, moc i taryfę. Po przerwaniu wydruku w **Historia → Rozliczenia szpul → Sprawdź zużycie** podaj faktycznie zużyte gramy. Zestawienie wskazuje brakujące dane i rozliczenia oczekujące.
-- **Ranking kolorów** można sortować według liczby użyć lub gramów. Identyczne próbki koloru są grupowane. Każdy kolor liczy się raz na wydruk lub archiwalny wpis zużycia.
+- **Ranking kolorów** można sortować według liczby użyć lub gramów. Identyczne próbki koloru są grupowane. Każdy kolor liczy się raz na wydruk lub samodzielny wpis zużycia bez powiązanego zadania.
 - **Archiwum SpoolPilot** uzupełnia okres przed pierwszym rozliczanym zadaniem Filament. Wykresy i prognoza zakupów korzystają z datowanych wpisów zużycia powiązanych ze szpulami, a koszty strat mogą obejmować zapisane kwoty przerwanych zadań z archiwum.
 
 ### Aktywna szpula i następna zmiana
@@ -69,7 +83,7 @@ Widżety i alerty zależą od działającego procesu i połączenia z drukarką.
 2. **Magazyn → Szpule → Zmień masę** zawiera opcjonalną cenę w PLN/kg dla całego wariantu. W **Ustawieniach → Koszt energii** podaj średnią moc w W oraz taryfę w PLN/kWh. Pulpit szacuje koszt planowanej płyty. **Historia → Rozliczenia szpul** pokazuje koszt rozliczonego materiału i szacowany koszt energii, jeśli znamy czas, moc i taryfę. Ceny znane w chwili rozliczenia są zapisywane. Przy braku ceny aplikacja może później użyć aktualnej stawki. Koszt nie obejmuje robocizny ani amortyzacji.
 3. Na dole **Magazyn → Zakupy** znajdziesz prognozę na 30 dni. Dla każdego wariantu aplikacja zakłada takie samo zużycie jak w ostatnich 30 dniach, odejmuje gramy w magazynie i opakowania na liście, a brak zaokrągla w górę do pełnych opakowań. Do listy dodajesz je ręcznie. Przed początkiem historii Filament prognoza może użyć datowanych wpisów zużycia z importu SpoolPilot powiązanych ze szpulami. Krótka historia może zaniżać prognozę.
 
-Aktualizacja z wersji 1.1–1.3 zachowuje bazę. Przed synchronizacją uaktualnij obie instalacje do 1.4.0. Ustawienia powiadomień pozostają na urządzeniu.
+Aktualizacja z wersji 1.1–1.4.0 zachowuje bazę. Przed synchronizacją uaktualnij obie instalacje do 1.4.1. Ustawienia powiadomień pozostają na urządzeniu.
 
 ### Przypisanie szpul i prognoza
 
@@ -100,11 +114,11 @@ Synchronizacja obejmuje szpule, przypisania, rozliczenia z płukaniem, ceny, tar
 2. Wybierz **Import → Wybierz plik JSON**. Wskaż SpoolPilot_AutoBackup lub eksport o tej samej strukturze w formacie UTF-8 do 32 MB. Obsługę sprawdzono na kopii w formacie 8.3.0 z aplikacji 8.4.8.
 3. Sprawdź podsumowanie, w tym łączną masę nowych szpul oraz liczbę pominiętych rekordów. Do tej chwili można anulować bez zapisu. **Importuj** zapisuje dane w jednej transakcji.
 4. Filament rozpoznaje ponownie wczytane wpisy według identyfikatorów w jednej bazie SpoolPilot. Kolejne kopie z tego samego źródła dodają nowe rekordy. Przy różnicach można zaznaczyć aktualizację pojemności, masy, miejsca i stanu archiwalnego rozpoznanych szpul. Używaj tej opcji wyłącznie dla nowszej kopii. Domyślnie lokalne zmiany zostają zachowane.
-5. Otwórz ponownie **Import**, aby przejrzeć archiwalne szpule, wydruki, zużycie, modele i konserwację. Każda kategoria ma wyszukiwarkę. Zaimportowane podsumowania są niezależne od historii i statystyk Bambu Cloud. Zużycie z dawnych wydruków nie jest odejmowane ponownie.
+5. Otwórz ponownie **Import**, aby przejrzeć archiwalne szpule, wydruki, zużycie, modele i konserwację. Każda kategoria ma wyszukiwarkę. Przy zgodnym identyfikatorze drukarki i zadania powiązania są widoczne także w historii Bambu Cloud. Zużycie z dawnych wydruków nie jest odejmowane ponownie.
 
 Import uwzględnia masę netto z remaining_g lub różnicę między label_weight i weight_used, etykiety przypisanych slotów, próg dla nowych wariantów, daty i notatki suszenia, otwarte zakupy oraz liczbę wkładów refill. Pozycje kupione i automatyczne sugestie z kopii są pomijane. Nowe propozycje wynikają z aktualnego zapasu. Szpule archiwalne zachowują powiązania z suszeniem i nie zwiększają stanu magazynu. Warianty są dopasowywane według marki, serii i nazwy lub jednoznacznego koloru HEX. Dodatkowe kolory innych marek pozostają dostępne do wyszukania w katalogu.
 
-To import danych obsługiwanych przez Filament. Archiwum przechowuje wybrane pola opisowe, bez plików modeli i zdjęć. Import nie odtwarza całej konfiguracji SpoolPilot, połączeń z drukarką, sesji, haseł, kluczy, adresów sieciowych ani zadań oczekujących. Nie łącz kopii z niezależnych baz o nakładających się numerach. Istniejące rekordy suszenia, zakupów i archiwum pozostają bez zmian, także gdy starszy wpis ma inną treść w kolejnej kopii. Zachowaj oryginalną kopię prywatnie.
+To import danych obsługiwanych przez Filament. Archiwum przechowuje wybrane pola opisowe, bez plików modeli i zdjęć. Do powiązania z historią Bambu Cloud zapisywany jest wyłącznie skrót identyfikatora drukarki i zadania. Import nie odtwarza całej konfiguracji SpoolPilot, połączeń z drukarką, sesji, haseł, kluczy, adresów sieciowych ani zadań oczekujących. Nie łącz kopii z niezależnych baz o nakładających się numerach. Istniejące rekordy suszenia, zakupów i archiwum pozostają bez zmian, także gdy starszy wpis ma inną treść w kolejnej kopii. Zachowaj oryginalną kopię prywatnie.
 
 ## Magazyn, suszenie i zakupy
 

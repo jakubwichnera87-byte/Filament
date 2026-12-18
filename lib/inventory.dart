@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 part 'spoolpilot.dart';
+part 'print_links.dart';
 part 'consumption.dart';
 part 'merge.dart';
 part 'planning.dart';
@@ -169,7 +170,8 @@ class Inventory {
   final updates = StreamController<int>.broadcast();
   int revision = 0;
   late Map<String, Spool> byUid;
-  late Map<String, Json> bindings, bills, tags;
+  late Map<String, Json> bindings, bills, tags, past;
+  late Map<int, String> archiveKeys;
   late Map<String, Json> watching, profiles, climates, rates;
 
   final Map<String, Variant> catalog;
@@ -259,6 +261,11 @@ class Inventory {
     bindings = _records('binding');
     tags = _records('tag');
     bills = _records('bill');
+    past = _records('past');
+    archiveKeys = {
+      for (final e in past.entries)
+        if (e.value['sp'] is int) e.value['sp'] as int: e.key,
+    };
     watching = _records('observed');
     profiles = _records('profile');
     climates = _records('climate');

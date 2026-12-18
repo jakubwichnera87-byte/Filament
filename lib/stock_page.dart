@@ -518,6 +518,13 @@ class _StockPageState extends ConsumerState<StockPage> {
                 tooltip: 'Opcje szpuli',
                 onSelected: (key) {
                   switch (key) {
+                    case 'prints':
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => PrintArchive(stock, uid: s.uid),
+                        ),
+                      );
                     case 'edit':
                       form(_Action.spool, b, spool: s);
                     case 'more':
@@ -533,6 +540,10 @@ class _StockPageState extends ConsumerState<StockPage> {
                   }
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'prints',
+                    child: Text('Wydruki tej szpuli'),
+                  ),
                   PopupMenuItem(value: 'edit', child: Text('Edytuj szpulę')),
                   PopupMenuItem(value: 'more', child: Text('Dodaj taką samą')),
                   PopupMenuItem(

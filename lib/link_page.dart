@@ -327,6 +327,13 @@ class LinkPage extends ConsumerWidget {
     if (row.containsKey('temperature')) {
       return '${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.fromMillisecondsSinceEpoch(row['start']))} • ${row['temperature']} °C • ${row['minutes']} min ${row['note']}';
     }
+    if (row.containsKey('used') && row.containsKey('origin')) {
+      return [
+        str(row['title']),
+        for (final e in debits(row).entries)
+          '${stock.spoolLabel(e.key)} • ${e.value} g',
+      ].join(' • ');
+    }
     if (row.containsKey('used')) {
       return '${row['title']} • ${debits(row).values.join(" g, ")} g • płukanie ${row['flush'] ?? '—'} g';
     }

@@ -27,6 +27,7 @@ part 'history.dart';
 part 'stock_page.dart';
 part 'stock_forms.dart';
 part 'import_page.dart';
+part 'print_archive.dart';
 part 'link_page.dart';
 part 'usage_page.dart';
 part 'planning_ui.dart';
@@ -648,7 +649,7 @@ class _HomeState extends State<Home> {
                               ),
                             const Divider(),
                             gap(10),
-                            dim('Filament  •  1.4.0'),
+                            dim('Filament  •  1.4.1'),
                           ],
                         ),
                       ),
@@ -733,7 +734,7 @@ class Settings extends StatelessWidget {
           ),
         const Divider(),
         dim(
-          'Filament 1.4.0  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
+          'Filament 1.4.1  •  Podgląd i magazyn\nKonto globalne Bambu Lab. Bez trybu LAN Only.',
         ),
       ]),
     ),

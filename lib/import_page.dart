@@ -46,7 +46,7 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
     }
   }
 
-  Future<void> apply() async {
+  Future<void> apply({bool historyOnly = false}) async {
     final p = plan!;
     setState(() {
       busy = true;
@@ -55,7 +55,7 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     try {
-      stock.importData(p, updateSpools: update);
+      stock.importData(p, updateSpools: update, historyOnly: historyOnly);
     } catch (_) {
       setState(() {
         busy = false;
@@ -67,7 +67,9 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Zapisano ${p.total + (update ? p.updates.length : 0)} rekordów z kopii SpoolPilot.',
+          historyOnly
+              ? 'Uzupełniono historię • ${p.repairs} wydruków. Zapas bez zmian.'
+              : 'Zapisano ${p.total + (update ? p.updates.length : 0)} rekordów z kopii SpoolPilot.',
         ),
       ),
     );
@@ -92,22 +94,26 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
     onTap: () => Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => _ArchivePage(
-          title: kind == 'spools' ? 'Szpule archiwalne' : archiveLabels[kind]!,
-          entries: kind == 'spools'
-              ? [
-                  for (final s in stock.archived.values)
-                    (
-                      kind: kind,
-                      id: s.source!,
-                      title:
-                          '${stock.catalog[s.code]!.name}  •  SP #${s.source}',
-                      details:
-                          '${stock.catalog[s.code]!.description}  •  ${s.grams} g  •  Szpula #${s.id}',
-                    ),
-                ]
-              : stock.records(kind),
-        ),
+        builder: (_) => kind == 'prints'
+            ? PrintArchive(stock)
+            : _ArchivePage(
+                title: kind == 'spools'
+                    ? 'Szpule archiwalne'
+                    : archiveLabels[kind]!,
+                entries: kind == 'spools'
+                    ? [
+                        for (final s in stock.archived.values)
+                          (
+                            kind: kind,
+                            id: s.source!,
+                            title:
+                                '${stock.catalog[s.code]!.name}  •  SP #${s.source}',
+                            details:
+                                '${stock.catalog[s.code]!.description}  •  ${s.grams} g  •  Szpula #${s.id}',
+                          ),
+                      ]
+                    : stock.records(kind),
+              ),
       ),
     ),
   );
@@ -129,6 +135,23 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
           count('Dodatkowe kolory', b.extras.length),
           for (final e in archiveLabels.entries)
             count(e.value, p.archive.where((r) => r.kind == e.key).length),
+          if (p.withSpools + p.unassigned > 0) ...[
+            const Divider(),
+            heading('Powiązania wydruków'),
+            count('Ze szpulami', p.withSpools),
+            count('W tym z kilkoma szpulami', p.multi),
+            count('Bez potwierdzonego zużycia', p.unassigned),
+            if (p.repairs > 0) ...[
+              dim(
+                'Uzupełnij wcześniej wczytane wydruki bez zmiany zapasu, zakupów i suszenia. Zachowamy ręczne korekty.',
+              ),
+              FilledButton.icon(
+                onPressed: busy ? null : () => apply(historyOnly: true),
+                icon: const Icon(Icons.history),
+                label: Text('Uzupełnij historię (${p.repairs})'),
+              ),
+            ],
+          ],
           const Divider(),
           dim(
             'Nowy zapas  ${NumberFormat('#,##0.###', 'pl').format(grams)} g  •  Próg nowych wariantów  ${b.minimum} g',
@@ -221,10 +244,16 @@ class _ImportPageState extends ConsumerState<_ImportPage> {
                       stack([
                         heading('Archiwum lokalne'),
                         dim(
-                          'Podgląd danych z kopii. Wpisy są niezależne od historii Bambu Cloud.',
+                          'Wydruki pokazują użyte szpule. Wpis z Bambu Cloud połączymy tylko przy zgodnym identyfikatorze drukarki i zadania.',
                         ),
                         if (stock.archived.isNotEmpty)
                           archiveLink('spools', stock.archived.length),
+                        if (stock.archiveIndex.containsKey('prints') &&
+                            stock.archiveKeys.length <
+                                stock.archiveIndex['prints']!.length)
+                          notice(
+                            'Starszy import bez powiązań. Wybierz ponownie tę samą kopię JSON i użyj „Uzupełnij historię”.',
+                          ),
                         for (final e in archiveLabels.entries)
                           if (stock.archiveIndex.containsKey(e.key))
                             archiveLink(
