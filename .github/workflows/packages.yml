@@ -1,0 +1,21 @@
+name: Wydanie Filament 1.4.1
+on:
+  push:
+    branches: [packages-1.4.1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'jakubwichnera87-byte/Filament'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sha256sum --check SHA256SUMS.txt
+      - name: Sprawdź tag i opublikuj instalatory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.4.1" --jq .sha)" = "edbc8ffb9ddcf7bf796624585ebb191321639877"
+          gh release create v1.4.1 --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Filament 1.4.1 • Powiązania wydruków ze szpulami" --notes-file notes.md Filament-1.4.1.apk Filament-Setup-1.4.1-x64.exe SHA256SUMS.txt
